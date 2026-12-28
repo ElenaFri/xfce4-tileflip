@@ -1,7 +1,9 @@
-# GTK-free core model, shared between the panel plugin and the unit tests.
+# GTK-free core model (state + window records), shared between the panel
+# plugin, the discovery layer and the unit tests.
 tileflip_core = static_library(
   'tileflip-core',
   'tileflip-state.c',
+  'tileflip-window.c',
   dependencies: glib_dep,
   pic: true, # linked into the shared module below
   install: false,
@@ -11,6 +13,22 @@ tileflip_core_dep = declare_dependency(
   link_with: tileflip_core,
   include_directories: include_directories('.'),
   dependencies: glib_dep,
+)
+
+# Event-driven window discovery (libwnck). Not linked into the panel
+# plugin: it is consumed by the tiling engine and the diagnostic tool.
+tileflip_discovery = static_library(
+  'tileflip-discovery',
+  'tileflip-window-list.c',
+  dependencies: [tileflip_core_dep, gtk_dep, libwnck_dep],
+  pic: true,
+  install: false,
+)
+
+tileflip_discovery_dep = declare_dependency(
+  link_with: tileflip_discovery,
+  include_directories: include_directories('.'),
+  dependencies: [tileflip_core_dep, libwnck_dep],
 )
 
 # The loadable panel plugin: produces libtileflip.so in the panel plugins dir.

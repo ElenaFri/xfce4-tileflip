@@ -17,7 +17,12 @@ Written in C; no Python or background desktop framework.
 **Milestone 1 — plugin skeleton (done).** The plugin registers with the XFCE
 panel, shows a compact clickable toggle button, keeps an internal ON/OFF state,
 swaps its icon when toggled and exposes a tooltip describing the current mode.
-Window tiling itself is **not** implemented yet.
+
+**Milestone 2 — window discovery (done).** An event-driven layer tracks the
+tiling-candidate windows of the current screen: window ID, title, geometry,
+minimized/maximized state, workspace and window type, with unsuitable windows
+(desktop, docks, panels, dialogs, …) filtered out. Refreshes are driven by
+X/EWMH events through libwnck — no polling. No tiling happens yet.
 
 ## Requirements
 
@@ -29,6 +34,7 @@ Build-time development packages:
 | ----------------------- | ---------------------- | ------------------------------ | --------------------------- |
 | Panel plugin SDK        | `xfce4-panel-devel`    | `libxfce4panel-2.0-dev`        | `xfce4-panel-devel`         |
 | XFCE utilities          | `libxfce4util-devel`   | `libxfce4util-dev`             | `libxfce4util-devel`        |
+| Window discovery (EWMH) | `libwnck-devel`        | `libwnck-3-dev`                | `libwnck-devel`             |
 | GTK 3                   | `gtk3-devel`           | `libgtk-3-dev`                 | `gtk3-devel`                |
 | GLib 2                  | `glib2-devel`          | `libglib2.0-dev`               | `glib2-devel`               |
 | Build system            | `meson` `gcc`          | `meson` `ninja-build` `gcc`    | `meson` `ninja-build` `gcc` |
@@ -36,7 +42,8 @@ Build-time development packages:
 On openSUSE Tumbleweed:
 
 ```sh
-sudo zypper install xfce4-panel-devel libxfce4util-devel gtk3-devel glib2-devel meson gcc
+sudo zypper install xfce4-panel-devel libxfce4util-devel libwnck-devel \
+                    gtk3-devel glib2-devel meson gcc
 ```
 
 ## Build
@@ -62,14 +69,58 @@ The same tests can be run with coverage instrumentation:
 meson setup build -Db_coverage=true
 meson compile -C build
 meson test -C build
-gcovr --root . --exclude 'tests/' --exclude 'src/tileflip-plugin.c' \
+gcovr --root . --exclude 'tests/' --exclude 'tools/' \
+      --exclude 'src/tileflip-plugin.c' \
+      --exclude 'src/tileflip-window-list.c' \
       --html-details build/coverage-html/index.html
 ```
 
-The report covers the code exercised by the unit tests — currently the core
-model (`src/tileflip-state.c`, 100%). The GTK/panel wrapper
-(`tileflip-plugin.c`) is driven by the panel itself and cannot be exercised
-headlessly, so it is excluded from the report rather than counted as 0%.
+The report covers the code exercised by the unit tests — the pure core
+(`src/tileflip-state.c`, `src/tileflip-window.c`). The GTK/panel wrapper and
+the discovery layer are driven by a live panel/X session and are excluded
+from the report rather than counted as 0%.
+
+## Window discovery
+
+`src/tileflip-window-list.c` wraps [libwnck](https://gitlab.gnome.org/GNOME/libwnck),
+the EWMH introspection library historically used by the XFCE tasklist and
+pager. It keeps a list of tiling candidates — windows of type *normal* that
+do not set `_NET_WM_STATE_SKIP_TASKLIST` — and refreshes it on X/EWMH
+events (opened, closed, geometry, state, workspace, type changed) relayed
+through the GLib main loop. It is passive: it never modifies windows.
+
+A diagnostic tool shows what it sees. Run it from a terminal inside your
+X session:
+
+```sh
+build/tools/tileflip-windows-dump 10   # snapshot, then watch events for 10 s
+build/tools/tileflip-windows-dump --watch
+```
+
+Example output:
+
+```
+  1  0x2b00003 "Terminal" type=normal pos=(0,30) size=815x571 minimized=no maximized=no workspace=3
+  2  0x90d970 "Downloads - Thunar" type=normal pos=(647,393) size=871x516 minimized=yes maximized=no workspace=2
+8 of 11 X windows tracked (tiling candidates: type=normal; excluded: desktop, docks, panels, …)
+```
+
+### Known limitations
+
+- Only `WNCK_WINDOW_NORMAL` windows without skip-tasklist are tracked.
+  Dialogs, utilities and toolbars are excluded, even though some could in
+  principle be tiled.
+- `maximized` is a single boolean (both directions); the EWMH
+  maximize-horizontally/vertically distinction is not recorded yet.
+- Geometry is the outer (frame) geometry as reported by libwnck, i.e.
+  including Xfwm4 decorations.
+- Sticky windows (pinned to all workspaces) report `workspace=-1`.
+- libwnck obtains its X connection through GDK; the discovery layer opens
+  a display if its host has not (a GTK host like the panel always has one).
+- X11 only — by design, matching the Xfwm4 target.
+- libxfce4windowing (the XFCE 4.20 successor) is not available on the
+  Ubuntu release the CI runs on; libwnck remains the portable choice and
+  a migration is tracked as future work.
 
 ## Continuous integration
 
@@ -122,17 +173,23 @@ xfce4-panel -r
 ├── meson.build              # top-level build: deps + install layout
 ├── meson_options.txt        # -Dtests=true|false
 ├── src/
-│   ├── tileflip-state.{c,h} # pure ON/OFF model + presentation (GLib only)
+│   ├── tileflip-state.{c,h}   # pure ON/OFF model (GLib only)
+│   ├── tileflip-window.{c,h}  # pure window record (GLib only)
+│   ├── tileflip-window-list.{c,h} # event-driven discovery (libwnck)
 │   └── tileflip-plugin.c    # GTK button + panel glue + registration
+├── tools/
+│   └── tileflip-windows-dump.c # diagnostic: list tracked windows
 ├── data/
 │   └── tileflip.desktop.in  # X-XFCE-PanelPlugin descriptor
 └── tests/
-    └── test-state.c         # GLib unit tests for the model
+    ├── test-state.c         # unit tests for the model
+    └── test-window.c        # unit tests for the window record
 ```
 
 The GTK/panel layer (`tileflip-plugin.c`) is intentionally thin and only wires
-widgets to the model in `tileflip-state.*`. The tiling engine planned for the
-next milestone will plug into that same model without touching the panel glue.
+widgets to the model in `tileflip-state.*`. The discovery layer is likewise
+independent of the panel UI. The tiling engine planned for the next milestone
+will consume the discovery list and plug into the same model.
 
 ## License
 

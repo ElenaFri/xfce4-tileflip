@@ -16,6 +16,7 @@ glib_dep          = dependency('glib-2.0',          version: '>= 2.50')
 gtk_dep           = dependency('gtk+-3.0',          version: '>= 3.22')
 libxfce4panel_dep = dependency('libxfce4panel-2.0', version: '>= 4.14')
 libxfce4util_dep  = dependency('libxfce4util-1.0',  version: '>= 4.14')
+libwnck_dep       = dependency('libwnck-3.0')
 
 # --- Install layout (mirrors where the running panel looks for plugins) ---
 plugin_libdir  = get_option('libdir')  / 'xfce4' / 'panel' / 'plugins'
@@ -23,6 +24,7 @@ plugin_datadir = get_option('datadir') / 'xfce4' / 'panel' / 'plugins'
 
 subdir('src')
 subdir('data')
+subdir('tools')
 
 if get_option('tests')
   subdir('tests')

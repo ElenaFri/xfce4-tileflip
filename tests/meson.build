@@ -6,3 +6,12 @@ test_state = executable(
 )
 
 test('state', test_state, args: ['--tap'], protocol: 'tap')
+
+test_window = executable(
+  'test-window',
+  'test-window.c',
+  dependencies: tileflip_core_dep,
+  install: false,
+)
+
+test('window', test_window, args: ['--tap'], protocol: 'tap')
