@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Keep the GitHub Actions used by .github/workflows/ci.yml up to date.
+  # The actions are pinned by full commit SHA (SonarQube security hotspot);
+  # Dependabot resolves the SHAs against the release tags, updates them and
+  # keeps the trailing "# vX.Y.Z" version comments in sync.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # One grouped PR for all action bumps instead of one PR per action.
+    groups:
+      github-actions:
+        patterns:
+          - "*"

@@ -1,5 +1,7 @@
 # xfce4-tileflip
 
+[![Coverage](https://codecov.io/gh/ElenaFri/xfce4-tileflip/branch/main/graph/badge.svg)](https://codecov.io/gh/ElenaFri/xfce4-tileflip)
+
 > WIP
 
 A lightweight native XFCE panel plugin for dynamic window tiling.
@@ -51,6 +53,33 @@ The ON/OFF model is pure, GTK-free C and is covered by unit tests:
 ```sh
 meson test -C build
 ```
+
+## Coverage
+
+The same tests can be run with coverage instrumentation:
+
+```sh
+meson setup build -Db_coverage=true
+meson compile -C build
+meson test -C build
+gcovr --root . --exclude 'tests/' --exclude 'src/tileflip-plugin.c' \
+      --html-details build/coverage-html/index.html
+```
+
+The report covers the code exercised by the unit tests — currently the core
+model (`src/tileflip-state.c`, 100%). The GTK/panel wrapper
+(`tileflip-plugin.c`) is driven by the panel itself and cannot be exercised
+headlessly, so it is excluded from the report rather than counted as 0%.
+
+## Continuous integration
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on
+every push and pull request: dependency install, meson build, unit tests,
+the module-only build path (`-Dtests=false`) and a `gcovr` coverage report
+uploaded to Codecov. The `CODECOV_TOKEN` secret is only required for private
+repositories. The actions are pinned by full commit SHA (security hardening);
+Dependabot (`.github/dependabot.yml`) opens a weekly grouped pull request to
+bump them, updating the SHAs and their `# vX.Y.Z` comments.
 
 ## Install
 

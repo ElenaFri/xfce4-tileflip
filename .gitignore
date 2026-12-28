@@ -1,7 +1,10 @@
 # Meson build directories
-/build/
-/_build/
+/build*/
 builddir/
+
+# Coverage output
+/coverage.xml
+/coverage-html/
 
 # Prerequisites
 *.d
