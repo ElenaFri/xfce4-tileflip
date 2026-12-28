@@ -1,3 +1,8 @@
+# Meson build directories
+/build/
+/_build/
+builddir/
+
 # Prerequisites
 *.d
 

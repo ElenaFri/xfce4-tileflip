@@ -1,0 +1,7 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=TileFlip
+Comment=Toggle dynamic window tiling on or off
+Icon=view-grid-symbolic
+X-XFCE-Module=@MODULE@
+X-XFCE-API=2.0
