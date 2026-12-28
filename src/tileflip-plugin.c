@@ -14,6 +14,8 @@
 #include <libxfce4panel/libxfce4panel.h>
 
 #include "tileflip-state.h"
+#include "tileflip-tiler.h"
+#include "tileflip-window-list.h"
 
 /**
  * TileflipPlugin:
@@ -23,10 +25,12 @@
  */
 typedef struct _TileflipPlugin
 {
-  XfcePanelPlugin *panel_plugin;
-  GtkWidget       *button; /* GtkToggleButton */
-  GtkWidget       *image;  /* GtkImage shown inside @button */
-  TileflipState   *state;
+  XfcePanelPlugin   *panel_plugin;
+  GtkWidget         *button; /* GtkToggleButton */
+  GtkWidget         *image;  /* GtkImage shown inside @button */
+  TileflipState     *state;
+  TileflipWindowList *windows; /* created lazily on first activation */
+  TileflipTiler     *tiler;
 } TileflipPlugin;
 
 /* Forward declarations. */
@@ -73,7 +77,34 @@ tileflip_plugin_toggled (GtkToggleButton *button,
   tileflip_state_set_mode (tileflip->state, mode);
   tileflip_plugin_update_appearance (tileflip);
 
-  /* TODO (next milestone): start/stop the window tiling engine here. */
+  /* Drive the tiling engine. */
+  if (mode == TILEFLIP_MODE_TILING)
+    {
+      GError *error = NULL;
+
+      /* Lazy creation: no window monitoring until the first activation. */
+      if (tileflip->windows == NULL)
+        {
+          tileflip->windows = tileflip_window_list_new ();
+          tileflip->tiler = tileflip_tiler_new (tileflip->windows);
+        }
+
+      if (!tileflip_tiler_tile (tileflip->tiler, &error))
+        {
+          g_warning ("TileFlip: tiling failed: %s", error->message);
+          g_error_free (error);
+        }
+    }
+  else if (tileflip->tiler != NULL)
+    {
+      GError *error = NULL;
+
+      if (!tileflip_tiler_restore (tileflip->tiler, &error))
+        {
+          g_warning ("TileFlip: restore failed: %s", error->message);
+          g_error_free (error);
+        }
+    }
 }
 
 /* Keep the button square and scale the icon with the panel. */
@@ -101,6 +132,12 @@ tileflip_plugin_free (XfcePanelPlugin *panel_plugin,
 {
   (void) panel_plugin;
 
+  /* Leaving windows tiled behind would be rude: restore first. */
+  if (tileflip->tiler != NULL)
+    tileflip_tiler_restore (tileflip->tiler, NULL);
+
+  tileflip_tiler_free (tileflip->tiler);
+  tileflip_window_list_free (tileflip->windows);
   tileflip_state_free (tileflip->state);
   g_free (tileflip);
 }

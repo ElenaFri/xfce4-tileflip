@@ -1,10 +1,11 @@
-# GTK-free core model (state + window records), shared between the panel
-# plugin, the discovery layer and the unit tests.
+# GTK-free core model (state, window records, layout), shared between the
+# panel plugin, the discovery layer, the tiling engine and the unit tests.
 tileflip_core = static_library(
   'tileflip-core',
   'tileflip-state.c',
   'tileflip-window.c',
-  dependencies: glib_dep,
+  'tileflip-layout.c',
+  dependencies: [glib_dep, m_dep],
   pic: true, # linked into the shared module below
   install: false,
 )
@@ -12,7 +13,7 @@ tileflip_core = static_library(
 tileflip_core_dep = declare_dependency(
   link_with: tileflip_core,
   include_directories: include_directories('.'),
-  dependencies: glib_dep,
+  dependencies: [glib_dep, m_dep],
 )
 
 # Event-driven window discovery (libwnck). Not linked into the panel
@@ -28,7 +29,24 @@ tileflip_discovery = static_library(
 tileflip_discovery_dep = declare_dependency(
   link_with: tileflip_discovery,
   include_directories: include_directories('.'),
-  dependencies: [tileflip_core_dep, libwnck_dep],
+  dependencies: [tileflip_core_dep, gtk_dep, libwnck_dep],
+)
+
+# The tiling engine: consumes the discovery list, computes layouts with the
+# core and applies them through EWMH. Not linked into the shared module
+# below: consumed by the panel plugin glue and the verification tools.
+tileflip_engine = static_library(
+  'tileflip-engine',
+  'tileflip-tiler.c',
+  dependencies: [tileflip_core_dep, tileflip_discovery_dep, x11_dep],
+  pic: true,
+  install: false,
+)
+
+tileflip_engine_dep = declare_dependency(
+  link_with: tileflip_engine,
+  include_directories: include_directories('.'),
+  dependencies: tileflip_discovery_dep,
 )
 
 # The loadable panel plugin: produces libtileflip.so in the panel plugins dir.
@@ -40,6 +58,7 @@ shared_module(
     gtk_dep,
     libxfce4panel_dep,
     libxfce4util_dep,
+    tileflip_engine_dep,
     tileflip_core_dep,
   ],
   install: true,

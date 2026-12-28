@@ -6,3 +6,19 @@ tileflip_windows_dump = executable(
   dependencies: tileflip_discovery_dep,
   install: false,
 )
+
+# Verification driver for the tiling engine (tile -> check -> restore).
+tileflip_tile_demo = executable(
+  'tileflip-tile-demo',
+  'tileflip-tile-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Resizable probe window for verification on an isolated display.
+tileflip_test_window = executable(
+  'tileflip-test-window',
+  'tileflip-test-window.c',
+  dependencies: gtk_dep,
+  install: false,
+)

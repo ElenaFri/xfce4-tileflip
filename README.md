@@ -22,7 +22,14 @@ swaps its icon when toggled and exposes a tooltip describing the current mode.
 tiling-candidate windows of the current screen: window ID, title, geometry,
 minimized/maximized state, workspace and window type, with unsuitable windows
 (desktop, docks, panels, dialogs, …) filtered out. Refreshes are driven by
-X/EWMH events through libwnck — no polling. No tiling happens yet.
+X/EWMH events through libwnck — no polling.
+
+**Milestone 3 — initial tiling engine (done).** Activating the plugin tiles
+the eligible windows of the current workspace into a non-overlapping layout
+(side by side, 1+2, 2x2 grid, adaptive grid for more), inside the EWMH
+workarea (panels excluded). Original geometries and maximized states are
+saved before any modification and restored exactly when deactivating.
+Everything is applied through EWMH messages honored by Xfwm4.
 
 ## Requirements
 
@@ -72,13 +79,15 @@ meson test -C build
 gcovr --root . --exclude 'tests/' --exclude 'tools/' \
       --exclude 'src/tileflip-plugin.c' \
       --exclude 'src/tileflip-window-list.c' \
+      --exclude 'src/tileflip-tiler.c' \
       --html-details build/coverage-html/index.html
 ```
 
 The report covers the code exercised by the unit tests — the pure core
-(`src/tileflip-state.c`, `src/tileflip-window.c`). The GTK/panel wrapper and
-the discovery layer are driven by a live panel/X session and are excluded
-from the report rather than counted as 0%.
+(`tileflip-state.c`, `tileflip-window.c`, `tileflip-layout.c`). The GTK/panel
+wrapper, the discovery layer and the tiling engine are driven by a live
+panel/X session and are excluded from the report rather than counted as 0%.
+They are exercised by the verification drivers below.
 
 ## Window discovery
 
@@ -121,6 +130,53 @@ Example output:
 - libxfce4windowing (the XFCE 4.20 successor) is not available on the
   Ubuntu release the CI runs on; libwnck remains the portable choice and
   a migration is tracked as future work.
+
+## Tiling engine
+
+Activating the plugin tiles the eligible (non-minimized) windows of the
+current workspace; deactivating restores every window to its exact
+original geometry and maximized state.
+
+- **Layout** (`src/tileflip-layout.c`, pure, unit-tested): 2 windows side
+  by side, 3 windows as one large area plus two stacked, 4 windows as a
+  balanced 2x2 grid, 5+ windows as an adaptive grid chosen to minimize
+  empty cells while respecting the largest window minimum size
+  (from `WM_NORMAL_HINTS`).
+- **Engine** (`src/tileflip-tiler.c`): computes the available area from the
+  EWMH workarea (`_NET_WORKAREA`, panels excluded), unmaximizes maximized
+  windows (waiting for the WM to confirm, so the saved geometry is the true
+  pre-maximize floating geometry), then requests each tiled geometry with
+  `_NET_MOVERESIZE_WINDOW` via libwnck. Xfwm4 stays fully in charge: no
+  window is moved behind its back.
+- **Plugin**: the panel button drives the engine on toggle; removing the
+  plugin while tiled restores first.
+
+Layouts verified with 2, 3, 4, 5 and 8 windows on an isolated Xvfb display
+running a dedicated Xfwm4 (no overlap, nothing beyond the workarea, exact
+restore, 5 toggle cycles without drift):
+
+| 2 windows | 4 windows | 8 windows |
+| --- | --- | --- |
+| ![2 windows tiled](docs/screenshots/tile-2-windows.png) | ![4 windows tiled](docs/screenshots/tile-4-windows.png) | ![8 windows tiled](docs/screenshots/tile-8-windows.png) |
+
+Verification drivers (development only, built in `build/tools/`):
+
+```sh
+build/tools/tileflip-windows-dump 10        # discovery diagnostic
+build/tools/tileflip-tile-demo --cycles 5    # tile -> check -> restore
+```
+
+### Known limitations
+
+- New windows opened while tiled are not integrated yet (next milestone).
+- The layout is computed once per activation; interactive resizing is not
+  implemented.
+- Z-order and keyboard focus are not preserved across tile/restore.
+- The unmaximize wait is bounded (~3 s); a window that refuses to
+  unmaximize is tiled best-effort with a warning.
+- Minimized windows are left completely untouched, in geometry and state.
+- Single monitor only (the EWMH workarea of the active desktop is used as
+  a single rectangle).
 
 ## Continuous integration
 
@@ -166,6 +222,13 @@ plugin directory:
 xfce4-panel -r
 ```
 
+**Important:** after reinstalling the plugin (`sudo meson install`), the panel
+keeps the previously loaded module in memory — always restart it:
+
+```sh
+sudo meson install -C build && xfce4-panel -r
+```
+
 ## Project layout
 
 ```
@@ -175,15 +238,20 @@ xfce4-panel -r
 ├── src/
 │   ├── tileflip-state.{c,h}   # pure ON/OFF model (GLib only)
 │   ├── tileflip-window.{c,h}  # pure window record (GLib only)
-│   ├── tileflip-window-list.{c,h} # event-driven discovery (libwnck)
+│   ├── tileflip-layout.{c,h}  # pure layout computation (GLib only)
+│   ├── tileflip-window-list.{c,h}      # event-driven discovery (libwnck)
+│   ├── tileflip-tiler.{c,h}  # tiling engine (EWMH via libwnck/Xlib)
 │   └── tileflip-plugin.c    # GTK button + panel glue + registration
 ├── tools/
-│   └── tileflip-windows-dump.c # diagnostic: list tracked windows
+│   ├── tileflip-windows-dump.c # diagnostic: list tracked windows
+│   ├── tileflip-tile-demo.c    # verification: tile -> check -> restore
+│   └── tileflip-test-window.c  # resizable probe for isolated testing
 ├── data/
 │   └── tileflip.desktop.in  # X-XFCE-PanelPlugin descriptor
 └── tests/
     ├── test-state.c         # unit tests for the model
-    └── test-window.c        # unit tests for the window record
+    ├── test-window.c        # unit tests for the window record
+    └── test-layout.c        # unit tests for the layouts
 ```
 
 The GTK/panel layer (`tileflip-plugin.c`) is intentionally thin and only wires

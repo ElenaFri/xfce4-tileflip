@@ -15,3 +15,12 @@ test_window = executable(
 )
 
 test('window', test_window, args: ['--tap'], protocol: 'tap')
+
+test_layout = executable(
+  'test-layout',
+  'test-layout.c',
+  dependencies: tileflip_core_dep,
+  install: false,
+)
+
+test('layout', test_layout, args: ['--tap'], protocol: 'tap')

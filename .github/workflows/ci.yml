@@ -31,6 +31,7 @@ jobs:
             libxfce4util-dev \
             libxfce4panel-2.0-dev \
             libwnck-3-dev \
+            libx11-dev \
             gcovr
 
       - name: Configure (with coverage instrumentation)
@@ -48,11 +49,12 @@ jobs:
           meson compile -C build-notests
 
       # Coverage reports the code exercised by the unit tests: the pure
-      # core (tileflip-state.c, tileflip-window.c). The GTK/panel wrapper
-      # (tileflip-plugin.c) needs a running panel, and the discovery layer
-      # (tileflip-window-list.c) needs a live X session, so both are
-      # excluded from the report instead of showing up as misleading 0%.
-      # The tests and the diagnostic tools are excluded as well.
+      # core (state, window records, layout). The GTK/panel wrapper
+      # (tileflip-plugin.c) needs a running panel, the discovery layer
+      # (tileflip-window-list.c) and the tiling engine (tileflip-tiler.c)
+      # need a live X session, so they are excluded from the report instead
+      # of showing up as misleading 0%. The tests and diagnostic tools are
+      # excluded as well.
       - name: Generate the coverage report
         if: ${{ !cancelled() }}
         run: |
@@ -62,6 +64,7 @@ jobs:
                 --exclude 'tools/' \
                 --exclude 'src/tileflip-plugin.c' \
                 --exclude 'src/tileflip-window-list.c' \
+                --exclude 'src/tileflip-tiler.c' \
                 --txt \
                 --xml coverage.xml \
                 --html-details build/coverage-html/index.html

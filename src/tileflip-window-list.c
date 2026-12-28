@@ -353,6 +353,24 @@ tileflip_window_list_n_seen (const TileflipWindowList *list)
   return list->n_seen;
 }
 
+/* Private bridge for the tiling engine (see tileflip-window-list-private.h). */
+WnckScreen *
+tileflip_window_list_get_screen (const TileflipWindowList *list)
+{
+  g_return_val_if_fail (list != NULL, NULL);
+
+  return list->screen;
+}
+
+WnckWindow *
+tileflip_window_list_find_wnck (const TileflipWindowList *list,
+                                 gulong                    xid)
+{
+  g_return_val_if_fail (list != NULL, NULL);
+
+  return g_hash_table_lookup (list->wnck_by_xid, GSIZE_TO_POINTER (xid));
+}
+
 void
 tileflip_window_list_set_callback (TileflipWindowList         *list,
                                    TileflipWindowListEventFunc func,
