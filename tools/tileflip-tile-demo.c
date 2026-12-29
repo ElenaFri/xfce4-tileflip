@@ -149,6 +149,14 @@ run_cycle (TileflipWindowList *list,
   pump (hold_ms);
   pump (1000);
 
+  if (g_getenv ("TILEFLIP_DEBUG") != NULL)
+    {
+      gchar *dump = tileflip_tiler_dump (tiler);
+
+      printf ("%s", dump);
+      g_free (dump);
+    }
+
   checks = g_array_new (FALSE, FALSE, sizeof (Snapshot));
   for (i = 0; i < snapshots->len; i++)
     {

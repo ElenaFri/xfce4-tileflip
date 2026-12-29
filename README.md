@@ -85,6 +85,12 @@ Then: right-click the panel → **Panel** → **Add New Items…** → search fo
   or take space, down to their minimum), a window dropped onto another
   swaps with it, a window dropped outside snaps back. Manual adjustments
   are never reset. Mid-drag, the engine never intervenes.
+- **Lifecycle** — while tiled, everything reconciles automatically: a new
+  window takes half of the largest one, a window that closes, gets
+  minimized, goes fullscreen or moves to another workspace hands its space
+  to its best neighbour, and everything that comes back is re-integrated.
+  Newcomers keep their pre-tiling geometry for the final restore. Screen,
+  monitor or panel changes trigger a full relayout.
 
 The pure logic (model, window records, layouts, interactive reconciliation)
 is GLib-only C, unit-tested with 100% line coverage. The X-facing layers
@@ -99,14 +105,23 @@ Built in `build/tools/`, not installed:
 build/tools/tileflip-windows-dump 10      # list tracked windows, watch events
 build/tools/tileflip-tile-demo           # tile -> check -> restore
 build/tools/tileflip-interact-demo       # resize / swap / snap-back scenario
+build/tools/tileflip-flow-demo           # open / close / minimize / move scenario
 ```
 
 ## Limitations
 
-- New windows opened while tiled are not integrated automatically yet.
+- New windows opened while tiled are integrated by halving the largest
+  window; they are not placed in the layout's empty cells, when there are
+  any.
 - Only single-monitor setups; the workarea of the active desktop is used.
 - Z-order and keyboard focus are not preserved across tile/restore.
-- Minimized windows are never touched; maximized ones are unmaximized for
-  tiling and re-maximized on restore.
+- Minimized windows are never touched; maximized and fullscreen ones are
+  released from the layout and re-integrated when they return to normal.
+- Screen, monitor or panel changes trigger a full relayout: manual
+  adjustments cannot survive a change of the available area itself.
 - The EWMH maximize-horizontally/vertically distinction is not modeled.
 - X11 only — by design, matching the Xfwm4 target.
+- A single managed window is invisible to libwnck until a second window
+  exists (the window manager only publishes its stacking list with two
+  windows or more): tiling with one window does nothing until another
+  window appears.

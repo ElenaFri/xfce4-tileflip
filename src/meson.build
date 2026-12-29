@@ -6,6 +6,7 @@ tileflip_core = static_library(
   'tileflip-window.c',
   'tileflip-layout.c',
   'tileflip-reconcile.c',
+  c_args: ['-DG_LOG_DOMAIN="TileFlip"'],
   dependencies: [glib_dep, m_dep],
   pic: true, # linked into the shared module below
   install: false,

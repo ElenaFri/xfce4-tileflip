@@ -27,6 +27,7 @@ test_new_defaults (void)
   g_assert_cmpint (window->height, ==, 0);
   g_assert_false (window->minimized);
   g_assert_false (window->maximized);
+  g_assert_false (window->fullscreen);
   g_assert_cmpint (window->workspace, ==, 0);
   g_assert_cmpint (window->type, ==, TILEFLIP_WINDOW_UNKNOWN);
   g_assert_false (window->skip_tasklist);
@@ -49,6 +50,7 @@ test_copy_is_deep (void)
   window->height = 600;
   window->minimized = TRUE;
   window->maximized = TRUE;
+  window->fullscreen = TRUE;
   window->workspace = 2;
   window->type = TILEFLIP_WINDOW_NORMAL;
   window->skip_tasklist = FALSE;
@@ -64,6 +66,7 @@ test_copy_is_deep (void)
   g_assert_cmpint (copy->height, ==, 600);
   g_assert_true (copy->minimized);
   g_assert_true (copy->maximized);
+  g_assert_true (copy->fullscreen);
   g_assert_cmpint (copy->workspace, ==, 2);
   g_assert_cmpint (copy->type, ==, TILEFLIP_WINDOW_NORMAL);
   g_assert_false (copy->skip_tasklist);

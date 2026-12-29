@@ -30,3 +30,12 @@ tileflip_interact_demo = executable(
   dependencies: tileflip_engine_dep,
   install: false,
 )
+
+# Verification driver for the automatic window lifecycle (open / close /
+# minimize / workspace moves / fullscreen / workarea changes).
+tileflip_flow_demo = executable(
+  'tileflip-flow-demo',
+  'tileflip-flow-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)

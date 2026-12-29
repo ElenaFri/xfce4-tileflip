@@ -69,6 +69,43 @@ gboolean tileflip_reconcile_move (TileflipRect        *rects,
                                   const TileflipRect  *user_rect,
                                   gboolean            *out_changed);
 
+/*
+ * Integrates a new window into the layout: the largest rectangle is
+ * split in half along its long axis; one half becomes the new window's
+ * place, the other half stays with its window.
+ *
+ * @out_new_rect: (out) the place for the new window.
+ * @out_split_index: (out) index of the window that gives the space.
+ * @out_changed: (out, n entries) set for the split window.
+ *
+ * Returns: %FALSE when no rectangle can be halved without violating the
+ * minimums — the caller then leaves the new window floating.
+ */
+gboolean tileflip_reconcile_add (TileflipRect       *rects,
+                                 guint               n,
+                                 gint                min_width,
+                                 gint                min_height,
+                                 TileflipRect       *out_new_rect,
+                                 guint              *out_split_index,
+                                 gboolean            *out_changed);
+
+/*
+ * Releases the place of a window that left the layout (closed, minimized,
+ * fullscreen, moved away): the neighbour sharing the longest boundary with
+ * it swallows its rectangle. Ties go to the left neighbour first, then the
+ * one above, then right, then below — deterministic.
+ *
+ * @out_changed: (out, n entries) set for the swallowing neighbour, indexed
+ * in the array INCLUDING the removed entry (drop it afterwards).
+ *
+ * Returns: %FALSE when there is no neighbour to swallow (nothing was
+ * changed) — the caller still drops the entry if it wants to.
+ */
+gboolean tileflip_reconcile_remove (TileflipRect        *rects,
+                                    guint                n,
+                                    guint                removed,
+                                    gboolean            *out_changed);
+
 G_END_DECLS
 
 #endif /* TILEFLIP_RECONCILE_H */

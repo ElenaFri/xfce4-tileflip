@@ -57,6 +57,7 @@ struct _TileflipWindow
   gint               height;
   gboolean           minimized;
   gboolean           maximized;
+  gboolean           fullscreen;   /* excluded from tiling while set */
   gint               workspace;     /* -1 = all workspaces (sticky) */
   TileflipWindowType type;
   gboolean           skip_tasklist; /* asked not to appear in taskbars */

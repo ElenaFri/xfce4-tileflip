@@ -87,6 +87,7 @@ record_new_from_wnck (WnckWindow *wnck_window)
                              &record->width, &record->height);
   record->minimized = wnck_window_is_minimized (wnck_window);
   record->maximized = wnck_window_is_maximized (wnck_window);
+  record->fullscreen = wnck_window_is_fullscreen (wnck_window);
 
   workspace = wnck_window_get_workspace (wnck_window);
   record->workspace = (workspace != NULL)
@@ -192,6 +193,24 @@ on_window_state_changed (WnckWindow         *wnck_window,
   on_window_changed (wnck_window, list);
 }
 
+/* Starts watching every relevant change of a window; the record is
+ * refreshed on each event. */
+static void
+watch_window (TileflipWindowList *list,
+              WnckWindow        *wnck_window)
+{
+  g_signal_connect (wnck_window, "name-changed",
+                    G_CALLBACK (on_window_changed), list);
+  g_signal_connect (wnck_window, "geometry-changed",
+                    G_CALLBACK (on_window_changed), list);
+  g_signal_connect (wnck_window, "state-changed",
+                    G_CALLBACK (on_window_state_changed), list);
+  g_signal_connect (wnck_window, "workspace-changed",
+                    G_CALLBACK (on_window_changed), list);
+  g_signal_connect (wnck_window, "type-changed",
+                    G_CALLBACK (on_window_changed), list);
+}
+
 static void
 on_window_opened (WnckScreen         *screen,
                   WnckWindow         *wnck_window,
@@ -207,16 +226,7 @@ on_window_opened (WnckScreen         *screen,
   upsert_record (list, wnck_window);
 
   /* Watch every relevant change; the record is refreshed on each event. */
-  g_signal_connect (wnck_window, "name-changed",
-                    G_CALLBACK (on_window_changed), list);
-  g_signal_connect (wnck_window, "geometry-changed",
-                    G_CALLBACK (on_window_changed), list);
-  g_signal_connect (wnck_window, "state-changed",
-                    G_CALLBACK (on_window_state_changed), list);
-  g_signal_connect (wnck_window, "workspace-changed",
-                    G_CALLBACK (on_window_changed), list);
-  g_signal_connect (wnck_window, "type-changed",
-                    G_CALLBACK (on_window_changed), list);
+  watch_window (list, wnck_window);
 
   if (list->callback != NULL)
     list->callback (list, list->callback_data);
@@ -268,7 +278,8 @@ tileflip_window_list_new (void)
   list->windows = g_ptr_array_new_with_free_func ((GDestroyNotify) tileflip_window_free);
   list->wnck_by_xid = g_hash_table_new (NULL, NULL);
 
-  /* Synchronous initial population from _NET_CLIENT_LIST. */
+  /* Synchronous initial population from _NET_CLIENT_LIST. Windows that
+   * already exist get the same event-driven refresh as later ones. */
   wnck_screen_force_update (list->screen);
   wnck_windows = wnck_screen_get_windows (list->screen);
   for (lp = wnck_windows; lp != NULL; lp = lp->next)
@@ -277,7 +288,10 @@ tileflip_window_list_new (void)
 
       list->n_seen++;
       if (tileflip_window_is_tileable (wnck_window))
-        upsert_record (list, wnck_window);
+        {
+          upsert_record (list, wnck_window);
+          watch_window (list, wnck_window);
+        }
     }
 
   /* Event-driven updates from now on: no polling. */

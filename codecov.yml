@@ -9,7 +9,9 @@
 #
 # The ignore list below mirrors those exclusions so that the patch status
 # measures exactly the scope of the report instead of counting files
-# absent from it as uncovered.
+# absent from it as uncovered: the X-bound layers, the development tools,
+# the tests, and the headers (declarations only — the report is limited to
+# the pure core .c files, so headers can never appear in it).
 codecov:
   require_ci_to_pass: true
 
@@ -28,6 +30,8 @@ coverage:
 ignore:
   - tests
   - tools
+  - docs
+  - src/*.h
   - src/tileflip-plugin.c
   - src/tileflip-window-list.c
   - src/tileflip-tiler.c
