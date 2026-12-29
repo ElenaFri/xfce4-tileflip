@@ -22,3 +22,11 @@ tileflip_test_window = executable(
   dependencies: gtk_dep,
   install: false,
 )
+
+# Verification driver for interactive tiling (resize / move / snap-back).
+tileflip_interact_demo = executable(
+  'tileflip-interact-demo',
+  'tileflip-interact-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)

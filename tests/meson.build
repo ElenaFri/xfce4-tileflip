@@ -24,3 +24,12 @@ test_layout = executable(
 )
 
 test('layout', test_layout, args: ['--tap'], protocol: 'tap')
+
+test_reconcile = executable(
+  'test-reconcile',
+  'test-reconcile.c',
+  dependencies: tileflip_core_dep,
+  install: false,
+)
+
+test('reconcile', test_reconcile, args: ['--tap'], protocol: 'tap')

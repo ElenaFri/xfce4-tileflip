@@ -31,6 +31,11 @@ workarea (panels excluded). Original geometries and maximized states are
 saved before any modification and restored exactly when deactivating.
 Everything is applied through EWMH messages honored by Xfwm4.
 
+**Milestone 4 — interactive tiling (done).** While tiled, the user can drag
+and resize windows with the mouse; the layout reconciles after each gesture
+(boundary lines move for the whole grid, drops swap windows, minimum sizes
+and the workarea are enforced) without ever fighting Xfwm4 mid-drag.
+
 ## Requirements
 
 Runtime: `xfce4-panel` (>= 4.14), GTK 3 (>= 3.22), X11 / Xfwm4.
@@ -159,18 +164,46 @@ restore, 5 toggle cycles without drift):
 | --- | --- | --- |
 | ![2 windows tiled](docs/screenshots/tile-2-windows.png) | ![4 windows tiled](docs/screenshots/tile-4-windows.png) | ![8 windows tiled](docs/screenshots/tile-8-windows.png) |
 
+## Interactive tiling
+
+While tiling is active, the engine watches the tiled windows and reconciles
+the layout after every user gesture — once the gesture has settled (no
+geometry event for ~300 ms), never during a drag:
+
+- **Resizing** a window moves the boundary LINE it lies on, for the whole
+  grid: the shrinking side gives space (down to its minimum), the growing
+  side takes it. Corner drags move two lines at once. This keeps the
+  tiling gapless and non-overlapping whatever the user does.
+- **Moving** a window onto another swaps the two; dropping it outside the
+  layout snaps it back to its place.
+- The user's resize is honored as far as the constraints allow: an edge
+  moves less than requested when a neighbour would go below its minimum,
+  never more.
+- Manual adjustments are kept: the layout is never reset automatically.
+- A window the user maximizes or minimizes is left alone; new windows
+  opened while tiled are not integrated yet (future milestone).
+
+Verified with 2 to 8 windows on the isolated Xvfb bench (resize redistribution,
+swap, snap-back, minimums, bounds, exact restore):
+
+![4 windows after manual adjustments](docs/screenshots/tile-4-interactive.png)
+
+The geometry reconciliation itself is a pure module (`src/tileflip-reconcile.c`)
+with line-based semantics, unit-tested at 100%.
+
 Verification drivers (development only, built in `build/tools/`):
 
 ```sh
 build/tools/tileflip-windows-dump 10        # discovery diagnostic
 build/tools/tileflip-tile-demo --cycles 5    # tile -> check -> restore
+build/tools/tileflip-interact-demo          # interactive scenario verification
 ```
 
 ### Known limitations
 
 - New windows opened while tiled are not integrated yet (next milestone).
-- The layout is computed once per activation; interactive resizing is not
-  implemented.
+- The layout is computed once per activation; interactive adjustments are
+  reconciled as described above, but there is no keyboard-driven resize yet.
 - Z-order and keyboard focus are not preserved across tile/restore.
 - The unmaximize wait is bounded (~3 s); a window that refuses to
   unmaximize is tiled best-effort with a warning.
@@ -239,19 +272,22 @@ sudo meson install -C build && xfce4-panel -r
 │   ├── tileflip-state.{c,h}   # pure ON/OFF model (GLib only)
 │   ├── tileflip-window.{c,h}  # pure window record (GLib only)
 │   ├── tileflip-layout.{c,h}  # pure layout computation (GLib only)
+│   ├── tileflip-reconcile.{c,h} # pure interactive reconciliation (GLib only)
 │   ├── tileflip-window-list.{c,h}      # event-driven discovery (libwnck)
 │   ├── tileflip-tiler.{c,h}  # tiling engine (EWMH via libwnck/Xlib)
 │   └── tileflip-plugin.c    # GTK button + panel glue + registration
 ├── tools/
 │   ├── tileflip-windows-dump.c # diagnostic: list tracked windows
 │   ├── tileflip-tile-demo.c    # verification: tile -> check -> restore
+│   ├── tileflip-interact-demo.c # verification: interactive gestures
 │   └── tileflip-test-window.c  # resizable probe for isolated testing
 ├── data/
 │   └── tileflip.desktop.in  # X-XFCE-PanelPlugin descriptor
 └── tests/
     ├── test-state.c         # unit tests for the model
     ├── test-window.c        # unit tests for the window record
-    └── test-layout.c        # unit tests for the layouts
+    ├── test-layout.c        # unit tests for the layouts
+    └── test-reconcile.c     # unit tests for interactive reconciliation
 ```
 
 The GTK/panel layer (`tileflip-plugin.c`) is intentionally thin and only wires

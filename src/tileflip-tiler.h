@@ -56,6 +56,16 @@ gboolean               tileflip_tiler_is_tiled     (const TileflipTiler *tiler);
 guint                  tileflip_tiler_n_saved      (const TileflipTiler *tiler);
 const TileflipLayoutInfo *tileflip_tiler_get_layout (const TileflipTiler *tiler);
 
+/* The live layout model: one entry per tiled window, valid while tiled. */
+guint                  tileflip_tiler_n_placed     (const TileflipTiler *tiler);
+
+/* Returns: (transfer none) the current model rectangle of the tiled
+ * window at @index, and optionally its X window id. %NULL when out of
+ * bounds. */
+const TileflipRect    *tileflip_tiler_get_placed   (const TileflipTiler *tiler,
+                                                   guint                index,
+                                                   gulong              *out_xid);
+
 /* The EWMH workarea (panels excluded) used by the last successful tile().
  * Valid after tile(); zeroed before. */
 const TileflipRect    *tileflip_tiler_get_workarea (const TileflipTiler *tiler);

@@ -22,6 +22,7 @@
 #define WNCK_I_KNOW_THIS_IS_UNSTABLE
 #include <libwnck/libwnck.h>
 
+#include "tileflip-reconcile.h"
 #include "tileflip-tiler.h"
 #include "tileflip-window-list-private.h"
 
@@ -39,6 +40,22 @@ struct _SavedWindow
   gboolean      was_maximized;
 };
 
+typedef struct _PlacedWindow PlacedWindow;
+
+/* Current tiled geometry in the live layout model: updated by the tiler
+ * and reconciled after user-initiated changes. */
+struct _PlacedWindow
+{
+  gulong        xid;
+  TileflipRect  rect;
+};
+
+/* Interactive supervision: reconcile once the user's drag has settled
+ * (no geometry event for TILEFLIP_SETTLE_US), checked every
+ * TILEFLIP_MONITOR_TICK_MS. */
+#define TILEFLIP_SETTLE_US        (300 * 1000)
+#define TILEFLIP_MONITOR_TICK_MS  100
+
 struct _TileflipTiler
 {
   TileflipWindowList *list;    /* borrowed, owned elsewhere */
@@ -46,6 +63,11 @@ struct _TileflipTiler
   gboolean            tiled;
   TileflipLayoutInfo  layout;
   TileflipRect        workarea;
+  gint                min_width;   /* bottleneck minimums, cached at tile time */
+  gint                min_height;
+  GArray             *placed;   /* PlacedWindow: the live layout model */
+  guint               monitor_id; /* settle-check timeout */
+  gint64              last_event_us;
 };
 
 G_DEFINE_QUARK (tileflip-tiler-error-quark, tileflip_tiler_error)
@@ -106,12 +128,15 @@ window_min_size (Display *xdisplay,
   *min_width = TILEFLIP_DEFAULT_MIN_WIDTH;
   *min_height = TILEFLIP_DEFAULT_MIN_HEIGHT;
 
+  /* The hint can only raise the floor: GTK and friends set tiny label
+   * minimums (58x17 for our probes) that must not shrink the tiling
+   * constraints, while a real requirement (a 80x24 terminal, say) must. */
   if (XGetWMNormalHints (xdisplay, (Window) xid, &hints, &supplied) != 0
       && (hints.flags & PMinSize) != 0)
     {
-      if (hints.min_width > 0)
+      if (hints.min_width > TILEFLIP_DEFAULT_MIN_WIDTH)
         *min_width = hints.min_width;
-      if (hints.min_height > 0)
+      if (hints.min_height > TILEFLIP_DEFAULT_MIN_HEIGHT)
         *min_height = hints.min_height;
     }
 }
@@ -180,6 +205,192 @@ wait_unmaximized (TileflipWindowList *list,
   g_timer_destroy (timer);
 }
 
+/* ---------- interactive supervision ---------- */
+
+static gboolean
+model_rect_equal (const TileflipRect *a,
+                  const TileflipRect *b)
+{
+  return a->x == b->x && a->y == b->y
+         && a->width == b->width && a->height == b->height;
+}
+
+/* Every geometry change of a tracked window pokes us: remember when. */
+static void
+on_window_list_changed (TileflipWindowList *list,
+                        gpointer            user_data)
+{
+  TileflipTiler *tiler = user_data;
+
+  (void) list;
+
+  if (tiler->tiled)
+    tiler->last_event_us = g_get_monotonic_time ();
+}
+
+/* Reconciles the layout with what the user just did, once settled. */
+static void
+reconcile_now (TileflipTiler *tiler)
+{
+  guint          n = tiler->placed->len;
+  TileflipRect  *rects;
+  TileflipRect  *actual;
+  gboolean      *valid;
+  gboolean      *changed;
+  gint           moved = -1;
+  guint          n_diff = 0;
+  guint          i;
+  gboolean       layout_changed;
+  Display       *xdisplay;
+
+  if (n == 0)
+    return;
+
+  rects = g_new (TileflipRect, n);
+  actual = g_new (TileflipRect, n);
+  valid = g_new (gboolean, n);
+  changed = g_new (gboolean, n);
+
+  for (i = 0; i < n; i++)
+    {
+      PlacedWindow *placed = &g_array_index (tiler->placed, PlacedWindow, i);
+      WnckWindow   *wnck_window;
+
+      rects[i] = placed->rect;
+      valid[i] = FALSE;
+
+      wnck_window = tileflip_window_list_find_wnck (tiler->list, placed->xid);
+      if (wnck_window == NULL)
+        continue; /* closed while tiled: skipped, also at restore time */
+
+      valid[i] = TRUE;
+      wnck_window_get_geometry (wnck_window,
+                                &actual[i].x, &actual[i].y,
+                                &actual[i].width, &actual[i].height);
+
+      /* A window the user chose to maximize or minimize is left alone. */
+      if (wnck_window_is_maximized (wnck_window)
+          || wnck_window_is_minimized (wnck_window))
+        continue;
+
+      if (!model_rect_equal (&rects[i], &actual[i]))
+        {
+          moved = (gint) i;
+          n_diff++;
+        }
+    }
+
+  if (n_diff == 0)
+    goto out;
+
+  if (n_diff > 1)
+    {
+      /* Several windows moved at once (WM churn or a very fast user):
+       * adopt reality instead of guessing. */
+      g_warning ("TileFlip: %u windows moved at once; adopting the current "
+                 "geometries as the layout", n_diff);
+
+      for (i = 0; i < n; i++)
+        {
+          if (valid[i])
+            g_array_index (tiler->placed, PlacedWindow, i).rect = actual[i];
+        }
+
+      goto out;
+    }
+
+  /* Classify: a size change is a resize, a position change is a move. */
+  if (rects[moved].width != actual[moved].width
+      || rects[moved].height != actual[moved].height)
+    layout_changed = tileflip_reconcile_resize (rects, n, moved, &actual[moved],
+                                                 &tiler->workarea,
+                                                 tiler->min_width,
+                                                 tiler->min_height,
+                                                 changed);
+  else
+    layout_changed = tileflip_reconcile_move (rects, n, moved, &actual[moved],
+                                              changed);
+
+  if (!layout_changed)
+    goto out;
+
+  /* Apply the reconciled layout: only the windows that ended up somewhere
+   * else than they actually are. */
+  xdisplay = gdk_x11_get_default_xdisplay ();
+
+  for (i = 0; i < n; i++)
+    {
+      WnckWindow *wnck_window;
+
+      g_array_index (tiler->placed, PlacedWindow, i).rect = rects[i];
+
+      if (!changed[i] || !valid[i])
+        continue;
+
+      if (model_rect_equal (&rects[i], &actual[i]))
+        continue; /* already there: never fight reality */
+
+      wnck_window = tileflip_window_list_find_wnck (tiler->list,
+                     g_array_index (tiler->placed, PlacedWindow, i).xid);
+      if (wnck_window == NULL)
+        continue;
+
+      wnck_window_set_geometry (wnck_window,
+                                WNCK_WINDOW_GRAVITY_STATIC,
+                                WNCK_WINDOW_CHANGE_X | WNCK_WINDOW_CHANGE_Y
+                                | WNCK_WINDOW_CHANGE_WIDTH | WNCK_WINDOW_CHANGE_HEIGHT,
+                                rects[i].x, rects[i].y,
+                                rects[i].width, rects[i].height);
+    }
+
+  XFlush (xdisplay);
+
+out:
+  g_free (rects);
+  g_free (actual);
+  g_free (valid);
+  g_free (changed);
+}
+
+static gboolean
+monitor_tick (gpointer user_data)
+{
+  TileflipTiler *tiler = user_data;
+
+  if (!tiler->tiled)
+    return G_SOURCE_REMOVE;
+
+  if (g_get_monotonic_time () - tiler->last_event_us >= TILEFLIP_SETTLE_US)
+    reconcile_now (tiler);
+
+  return G_SOURCE_CONTINUE;
+}
+
+static void
+start_monitoring (TileflipTiler *tiler)
+{
+  tiler->last_event_us = g_get_monotonic_time ();
+
+  tileflip_window_list_set_callback (tiler->list,
+                                      on_window_list_changed, tiler);
+
+  if (tiler->monitor_id == 0)
+    tiler->monitor_id = g_timeout_add (TILEFLIP_MONITOR_TICK_MS,
+                                        monitor_tick, tiler);
+}
+
+static void
+stop_monitoring (TileflipTiler *tiler)
+{
+  if (tiler->monitor_id != 0)
+    {
+      g_source_remove (tiler->monitor_id);
+      tiler->monitor_id = 0;
+    }
+
+  tileflip_window_list_set_callback (tiler->list, NULL, NULL);
+}
+
 TileflipTiler *
 tileflip_tiler_new (TileflipWindowList *list)
 {
@@ -190,18 +401,9 @@ tileflip_tiler_new (TileflipWindowList *list)
   tiler = g_new0 (TileflipTiler, 1);
   tiler->list = list;
   tiler->saved = g_array_new (FALSE, FALSE, sizeof (SavedWindow));
+  tiler->placed = g_array_new (FALSE, FALSE, sizeof (PlacedWindow));
 
   return tiler;
-}
-
-void
-tileflip_tiler_free (TileflipTiler *tiler)
-{
-  if (tiler == NULL)
-    return;
-
-  g_array_unref (tiler->saved);
-  g_free (tiler);
 }
 
 gboolean
@@ -266,6 +468,10 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
       min_width = MAX (min_width, w);
       min_height = MAX (min_height, h);
     }
+
+  /* Cache the bottleneck: interactive reconciliation clamps with it. */
+  tiler->min_width = min_width;
+  tiler->min_height = min_height;
 
   rects = g_new (TileflipRect, candidates->len);
 
@@ -360,7 +566,19 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
 
   XFlush (xdisplay);
 
+  /* The live layout model, and the interactive supervision. */
+  g_array_set_size (tiler->placed, 0);
+  for (i = 0; i < candidates->len; i++)
+    {
+      PlacedWindow placed;
+
+      placed.xid = g_array_index (candidates, gulong, i);
+      placed.rect = rects[i];
+      g_array_append_val (tiler->placed, placed);
+    }
+
   tiler->tiled = TRUE;
+  start_monitoring (tiler);
 
   g_free (rects);
   g_array_unref (candidates);
@@ -383,6 +601,8 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
     return TRUE;
 
   xdisplay = gdk_x11_get_default_xdisplay ();
+
+  stop_monitoring (tiler);
 
   for (i = 0; i < tiler->saved->len; i++)
     {
@@ -408,9 +628,24 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
   XFlush (xdisplay);
 
   g_array_set_size (tiler->saved, 0);
+  g_array_set_size (tiler->placed, 0);
   tiler->tiled = FALSE;
 
   return TRUE;
+}
+
+/* Also drop the live model, in case we were tiled. */
+void
+tileflip_tiler_free (TileflipTiler *tiler)
+{
+  if (tiler == NULL)
+    return;
+
+  stop_monitoring (tiler);
+
+  g_array_unref (tiler->saved);
+  g_array_unref (tiler->placed);
+  g_free (tiler);
 }
 
 gboolean
@@ -445,6 +680,34 @@ tileflip_tiler_get_workarea (const TileflipTiler *tiler)
   return &tiler->workarea;
 }
 
+guint
+tileflip_tiler_n_placed (const TileflipTiler *tiler)
+{
+  g_return_val_if_fail (tiler != NULL, 0);
+
+  return tiler->placed->len;
+}
+
+const TileflipRect *
+tileflip_tiler_get_placed (const TileflipTiler *tiler,
+                           guint                index,
+                           gulong              *out_xid)
+{
+  const PlacedWindow *placed;
+
+  g_return_val_if_fail (tiler != NULL, NULL);
+
+  if (index >= tiler->placed->len)
+    return NULL;
+
+  placed = &g_array_index (tiler->placed, PlacedWindow, index);
+
+  if (out_xid != NULL)
+    *out_xid = placed->xid;
+
+  return &placed->rect;
+}
+
 gchar *
 tileflip_tiler_dump (const TileflipTiler *tiler)
 {
@@ -477,6 +740,15 @@ tileflip_tiler_dump (const TileflipTiler *tiler)
       g_string_append_printf (dump, "  saved 0x%lx %s%s\n",
                               saved->xid, rect,
                               saved->was_maximized ? " (was maximized)" : "");
+      g_free (rect);
+    }
+
+  for (i = 0; i < tiler->placed->len; i++)
+    {
+      const PlacedWindow *placed = &g_array_index (tiler->placed, PlacedWindow, i);
+      gchar              *rect = tileflip_rect_to_string (&placed->rect);
+
+      g_string_append_printf (dump, "  tiled 0x%lx %s\n", placed->xid, rect);
       g_free (rect);
     }
 
