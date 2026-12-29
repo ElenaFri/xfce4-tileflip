@@ -48,12 +48,17 @@ static void
 test_one_window (void)
 {
   TileflipRect rects[1];
+  TileflipLayoutInfo info;
 
-  g_assert_true (tileflip_layout_compute (&AREA, 1, MIN_W, MIN_H, rects, NULL));
+  g_assert_true (tileflip_layout_compute (&AREA, 1, MIN_W, MIN_H, rects, &info));
   g_assert_cmpint (rects[0].x, ==, AREA.x);
   g_assert_cmpint (rects[0].y, ==, AREA.y);
   g_assert_cmpint (rects[0].width, ==, AREA.width);
   g_assert_cmpint (rects[0].height, ==, AREA.height);
+
+  g_assert_cmpuint (info.rows, ==, 1);
+  g_assert_cmpuint (info.cols, ==, 1);
+  g_assert_cmpuint (info.placed, ==, 1);
 }
 
 /* Two windows: side by side, equal halves. */
@@ -85,14 +90,19 @@ test_two_windows_stacked_fallback (void)
 {
   TileflipRect narrow = { .x = 0, .y = 0, .width = 600, .height = 1000 };
   TileflipRect rects[2];
+  TileflipLayoutInfo info;
 
   /* 600 / 2 = 300 < 400 minimum width: side by side is impossible. */
-  g_assert_true (tileflip_layout_compute (&narrow, 2, MIN_W, MIN_H, rects, NULL));
+  g_assert_true (tileflip_layout_compute (&narrow, 2, MIN_W, MIN_H, rects, &info));
   assert_layout_invariants (&narrow, rects, 2);
 
   /* Stacked: same column, two rows. */
   g_assert_cmpint (rects[0].y, ==, narrow.y);
   g_assert_cmpint (rects[1].y, ==, narrow.y + 500);
+
+  g_assert_cmpuint (info.rows, ==, 2);
+  g_assert_cmpuint (info.cols, ==, 1);
+  g_assert_cmpuint (info.placed, ==, 2);
 }
 
 /* Three windows: one large area plus two stacked smaller areas. */
@@ -100,9 +110,14 @@ static void
 test_three_windows (void)
 {
   TileflipRect rects[3];
+  TileflipLayoutInfo info;
 
-  g_assert_true (tileflip_layout_compute (&AREA, 3, MIN_W, MIN_H, rects, NULL));
+  g_assert_true (tileflip_layout_compute (&AREA, 3, MIN_W, MIN_H, rects, &info));
   assert_layout_invariants (&AREA, rects, 3);
+
+  g_assert_cmpuint (info.rows, ==, 2);
+  g_assert_cmpuint (info.cols, ==, 2);
+  g_assert_cmpuint (info.placed, ==, 3);
 
   /* Large area: left half, full height. */
   g_assert_cmpint (rects[0].x, ==, AREA.x);
@@ -238,8 +253,9 @@ test_three_windows_portrait (void)
 {
   TileflipRect portrait = { .x = 0, .y = 0, .width = 1000, .height = 1600 };
   TileflipRect rects[3];
+  TileflipLayoutInfo info;
 
-  g_assert_true (tileflip_layout_compute (&portrait, 3, MIN_W, MIN_H, rects, NULL));
+  g_assert_true (tileflip_layout_compute (&portrait, 3, MIN_W, MIN_H, rects, &info));
   assert_layout_invariants (&portrait, rects, 3);
 
   /* Large area on top, full width. */
@@ -251,6 +267,10 @@ test_three_windows_portrait (void)
   g_assert_cmpint (rects[1].y, ==, portrait.y + portrait.height / 2);
   g_assert_cmpint (rects[2].y, ==, rects[1].y);
   g_assert_cmpint (rects[2].x, ==, rects[1].x + rects[1].width);
+
+  g_assert_cmpuint (info.rows, ==, 2);
+  g_assert_cmpuint (info.cols, ==, 2);
+  g_assert_cmpuint (info.placed, ==, 3);
 }
 
 /* Three windows that cannot fit the classic shape fall back to a grid. */

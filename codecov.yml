@@ -1,0 +1,33 @@
+# Codecov configuration.
+#
+# The CI coverage report deliberately covers only the pure, unit-testable
+# core: tileflip-state.c, tileflip-window.c and tileflip-layout.c (see the
+# gcovr --exclude flags in .github/workflows/ci.yml). The GTK/panel wrapper,
+# the discovery layer and the tiling engine need a live X session, and the
+# diagnostic tools are development-only helpers — none of them can be
+# exercised by headless unit tests, so they are excluded from the report.
+#
+# The ignore list below mirrors those exclusions so that the patch status
+# measures exactly the scope of the report instead of counting files
+# absent from it as uncovered.
+codecov:
+  require_ci_to_pass: true
+
+coverage:
+  status:
+    project:
+      default:
+        # The pure core; regression threshold of 1%.
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        # New or changed code in the pure core should stay fully tested.
+        target: 90%
+
+ignore:
+  - tests
+  - tools
+  - src/tileflip-plugin.c
+  - src/tileflip-window-list.c
+  - src/tileflip-tiler.c
