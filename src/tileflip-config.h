@@ -1,0 +1,148 @@
+/*
+ * tileflip-config.h
+ *
+ * Pure configuration model for TileFlip: general preferences, per-workspace
+ * preferences and their defaults. GLib only — no GTK, no xfconf, no X —
+ * so everything here is unit-testable headlessly. The panel plugin layer
+ * owns the actual persistence (xfconf) and feeds these structures.
+ *
+ * Three levels of state, kept strictly separate:
+ *  - general preferences (persisted, shared across workspaces),
+ *  - per-workspace preferences (persisted, keyed by workspace number),
+ *  - runtime state (geometries, live layout models) — never here, it
+ *    lives in the tiling engine's memory.
+ *
+ * Copyright (c) 2026 The TileFlip authors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef TILEFLIP_CONFIG_H
+#define TILEFLIP_CONFIG_H
+
+#include <glib.h>
+
+G_BEGIN_DECLS
+
+/**
+ * TileflipLayoutStrategy:
+ * @TILEFLIP_LAYOUT_ADAPTIVE: the historical behaviour: 2 side by side,
+ *   3 as one large area plus two stacked, 4 as a 2x2 grid, more as an
+ *   adaptive grid. Default.
+ * @TILEFLIP_LAYOUT_MASTER_STACK: one large "master" area on the left and
+ *   the other windows stacked on the right, whatever their number.
+ * @TILEFLIP_LAYOUT_GRID: a balanced grid for every window count.
+ */
+typedef enum
+{
+  TILEFLIP_LAYOUT_ADAPTIVE = 0,
+  TILEFLIP_LAYOUT_MASTER_STACK,
+  TILEFLIP_LAYOUT_GRID
+} TileflipLayoutStrategy;
+
+/**
+ * TileflipMaximizedPolicy:
+ * @TILEFLIP_MAXIMIZED_RELEASE: maximized windows leave the layout (their
+ *   space is given to a neighbour) and are re-integrated when the user
+ *   unmaximizes them. Default.
+ * @TILEFLIP_MAXIMIZED_TILE: maximized windows are unmaximized and tiled
+ *   like any other window when tiling activates.
+ *
+ * Fullscreen windows are always released from the layout: tiling over a
+ * window the user explicitly fullscreened would fight the user.
+ */
+typedef enum
+{
+  TILEFLIP_MAXIMIZED_RELEASE = 0,
+  TILEFLIP_MAXIMIZED_TILE
+} TileflipMaximizedPolicy;
+
+/**
+ * TileflipMinimizedPolicy:
+ * @TILEFLIP_MINIMIZED_RELEASE: minimized windows leave the layout and
+ *   their space is swallowed by a neighbour (M5 behaviour). Default.
+ * @TILEFLIP_MINIMIZED_KEEP: minimized windows keep their rectangle in
+ *   the layout model — their space stays reserved until they come back.
+ */
+typedef enum
+{
+  TILEFLIP_MINIMIZED_RELEASE = 0,
+  TILEFLIP_MINIMIZED_KEEP
+} TileflipMinimizedPolicy;
+
+/**
+ * TileflipConfig:
+ *
+ * General preferences, shared across workspaces. Plain data: copy it
+ * with tileflip_config_copy(), compare fields directly.
+ */
+typedef struct _TileflipConfig TileflipConfig;
+
+struct _TileflipConfig
+{
+  TileflipLayoutStrategy   strategy;        /* layout for new/unknown workspaces */
+  gint                     gap;             /* px between tiled windows, >= 0 */
+  gint                     margin;          /* px around the workarea, >= 0 */
+  gint                     min_width;       /* floor, WM hints can raise it */
+  gint                     min_height;
+  gboolean                 auto_integrate;  /* tile windows opened while tiling */
+  gboolean                 exclude_dialogs; /* skip dialogs and transients */
+  TileflipMaximizedPolicy  maximized_policy;
+  TileflipMinimizedPolicy  minimized_policy;
+  gchar                   *shortcut;        /* accel, e.g. "<Control><Alt>t",
+                                              NULL = none */
+  GPtrArray               *excluded_classes; /* WM_CLASS strings, never NULL */
+};
+
+/**
+ * TileflipWorkspaceConfig:
+ *
+ * Per-workspace preferences. @strategy == %TILEFLIP_LAYOUT_ADAPTIVE does
+ * not mean "adaptive layout": as a per-workspace override it means "follow
+ * the general preference" — see tileflip_workspace_strategy().
+ */
+typedef struct _TileflipWorkspaceConfig TileflipWorkspaceConfig;
+
+struct _TileflipWorkspaceConfig
+{
+  gboolean               enabled;   /* tiling on/off for this workspace */
+  TileflipLayoutStrategy strategy; /* override, or TILEFLIP_LAYOUT_ADAPTIVE
+                                      to follow the general preference */
+};
+
+/* Lifecycle. */
+TileflipConfig         *tileflip_config_new            (void);
+TileflipConfig         *tileflip_config_copy           (const TileflipConfig    *config);
+void                    tileflip_config_free           (TileflipConfig           *config);
+
+/* Validation: clamps gap/margin/minimums to sane ranges in place. */
+void                    tileflip_config_sanitize        (TileflipConfig           *config);
+
+/* WM_CLASS exclusions. */
+gboolean                tileflip_config_excludes_class  (const TileflipConfig     *config,
+                                                         const gchar              *wm_class);
+void                    tileflip_config_add_excluded    (TileflipConfig           *config,
+                                                         const gchar              *wm_class);
+
+/*
+ * The layout strategy to use on a workspace: the per-workspace override
+ * when it is set, the general preference otherwise.
+ */
+TileflipLayoutStrategy  tileflip_workspace_strategy      (const TileflipConfig      *config,
+                                                          const TileflipWorkspaceConfig *workspace);
+
+/* The workspace preferences for @number, or the defaults when unknown.
+ * Returns: (transfer full): a new #TileflipWorkspaceConfig. */
+TileflipWorkspaceConfig *tileflip_workspace_config_new  (void);
+void                    tileflip_workspace_config_free (TileflipWorkspaceConfig *workspace);
+
+  void                    tileflip_workspace_config_free (TileflipWorkspaceConfig *workspace);
+
+  /* Property names used by the xfconf persistence layer, exposed so that
+   * the plugin and the verification tools agree on them. */
+  const gchar *tileflip_config_prop_name          (const gchar *leaf);
+  const gchar *tileflip_workspace_prop_name       (gint         number,
+                                                  const gchar *leaf);
+
+G_END_DECLS
+
+#endif /* TILEFLIP_CONFIG_H */

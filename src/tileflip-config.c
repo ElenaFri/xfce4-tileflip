@@ -1,0 +1,192 @@
+/*
+ * tileflip-config.c
+ *
+ * Implementation of the pure configuration model.
+ * See tileflip-config.h.
+ *
+ * Copyright (c) 2026 The TileFlip authors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "tileflip-config.h"
+
+/* Sane ranges, clamped by tileflip_config_sanitize(). */
+#define TILEFLIP_MIN_DIMENSION_FLOOR  100  /* below this, windows are unusable */
+#define TILEFLIP_SPACING_LIMIT        200  /* gap/margin: at most a fifth of a panel-less screen */
+
+static void
+free_class (gpointer data)
+{
+  g_free (data);
+}
+
+static TileflipConfig *
+tilefill_config_init (TileflipConfig *config)
+{
+  config->strategy = TILEFLIP_LAYOUT_ADAPTIVE;
+  config->gap = 0;
+  config->margin = 0;
+  config->min_width = 400;
+  config->min_height = 300;
+  config->auto_integrate = TRUE;
+  config->exclude_dialogs = TRUE;
+  config->maximized_policy = TILEFLIP_MAXIMIZED_RELEASE;
+  config->minimized_policy = TILEFLIP_MINIMIZED_RELEASE;
+  config->shortcut = NULL;
+  config->excluded_classes = g_ptr_array_new_with_free_func (free_class);
+
+  return config;
+}
+
+TileflipConfig *
+tileflip_config_new (void)
+{
+  return tilefill_config_init (g_new0 (TileflipConfig, 1));
+}
+
+TileflipConfig *
+tileflip_config_copy (const TileflipConfig *config)
+{
+  TileflipConfig *copy;
+  guint           i;
+
+  if (config == NULL)
+    return NULL;
+
+  copy = tileflip_config_new ();
+
+  copy->strategy = config->strategy;
+  copy->gap = config->gap;
+  copy->margin = config->margin;
+  copy->min_width = config->min_width;
+  copy->min_height = config->min_height;
+  copy->auto_integrate = config->auto_integrate;
+  copy->exclude_dialogs = config->exclude_dialogs;
+  copy->maximized_policy = config->maximized_policy;
+  copy->minimized_policy = config->minimized_policy;
+  copy->shortcut = g_strdup (config->shortcut);
+
+  g_ptr_array_unref (copy->excluded_classes);
+  copy->excluded_classes = g_ptr_array_new_with_free_func (free_class);
+  for (i = 0; i < config->excluded_classes->len; i++)
+    {
+      g_ptr_array_add (copy->excluded_classes,
+                       g_strdup (g_ptr_array_index (config->excluded_classes, i)));
+    }
+
+  return copy;
+}
+
+void
+tileflip_config_free (TileflipConfig *config)
+{
+  if (config == NULL)
+    return;
+
+  g_free (config->shortcut);
+  g_ptr_array_unref (config->excluded_classes);
+  g_free (config);
+}
+
+void
+tileflip_config_sanitize (TileflipConfig *config)
+{
+  if (config == NULL)
+    return;
+
+  config->gap = CLAMP (config->gap, 0, TILEFLIP_SPACING_LIMIT);
+  config->margin = CLAMP (config->margin, 0, TILEFLIP_SPACING_LIMIT);
+  config->min_width = CLAMP (config->min_width,
+                              TILEFLIP_MIN_DIMENSION_FLOOR, 2000);
+  config->min_height = CLAMP (config->min_height,
+                              TILEFLIP_MIN_DIMENSION_FLOOR, 2000);
+}
+
+gboolean
+tileflip_config_excludes_class (const TileflipConfig *config,
+                                const gchar          *wm_class)
+{
+  guint i;
+
+  if (config == NULL || wm_class == NULL || wm_class[0] == '\0')
+    return FALSE;
+
+  for (i = 0; i < config->excluded_classes->len; i++)
+    {
+      if (g_strcmp0 (g_ptr_array_index (config->excluded_classes, i),
+                     wm_class) == 0)
+        return TRUE;
+    }
+
+  return FALSE;
+}
+
+void
+tileflip_config_add_excluded (TileflipConfig *config,
+                              const gchar    *wm_class)
+{
+  if (config == NULL || wm_class == NULL || wm_class[0] == '\0')
+    return;
+
+  if (tileflip_config_excludes_class (config, wm_class))
+    return;
+
+  g_ptr_array_add (config->excluded_classes, g_strdup (wm_class));
+}
+
+TileflipLayoutStrategy
+tileflip_workspace_strategy (const TileflipConfig          *config,
+                            const TileflipWorkspaceConfig   *workspace)
+{
+  if (workspace != NULL && workspace->strategy != TILEFLIP_LAYOUT_ADAPTIVE)
+    return workspace->strategy;
+
+  return config != NULL ? config->strategy : TILEFLIP_LAYOUT_ADAPTIVE;
+}
+
+TileflipWorkspaceConfig *
+tileflip_workspace_config_new (void)
+{
+  TileflipWorkspaceConfig *workspace = g_new0 (TileflipWorkspaceConfig, 1);
+
+  workspace->enabled = TRUE;
+  workspace->strategy = TILEFLIP_LAYOUT_ADAPTIVE;
+
+  return workspace;
+}
+
+void
+tileflip_workspace_config_free (TileflipWorkspaceConfig *workspace)
+{
+  g_free (workspace);
+}
+
+const gchar *
+tileflip_config_prop_name (const gchar *leaf)
+{
+  static gchar buffer[128];
+
+  g_return_val_if_fail (leaf != NULL, "/general");
+
+  g_snprintf (buffer, sizeof (buffer), "/general/%s", leaf);
+
+  return buffer;
+}
+
+const gchar *
+tileflip_workspace_prop_name (gint         number,
+                              const gchar *leaf)
+{
+  static gchar buffer[128];
+
+  g_return_val_if_fail (leaf != NULL, "/workspaces");
+
+  /* Negative numbers are clamped: a workspace id that the window manager
+   * cannot have must not forge a property path. */
+  if (number < 0)
+    number = 0;
+
+  g_snprintf (buffer, sizeof (buffer), "/workspaces/%d/%s", number, leaf);
+
+  return buffer;
+}

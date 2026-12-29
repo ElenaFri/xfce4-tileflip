@@ -131,12 +131,26 @@ choose_grid (const TileflipRect *area,
 }
 
 gboolean
-tileflip_layout_compute (const TileflipRect  *area,
-                          guint                n_windows,
-                          gint                 min_width,
-                          gint                 min_height,
-                          TileflipRect        *out_rects,
-                          TileflipLayoutInfo  *info)
+tileflip_layout_compute (const TileflipRect   *area,
+                          guint                 n_windows,
+                          gint                  min_width,
+                          gint                  min_height,
+                          TileflipRect         *out_rects,
+                          TileflipLayoutInfo   *info)
+{
+  return tileflip_layout_compute_full (area, n_windows,
+                                       TILEFLIP_LAYOUT_ADAPTIVE, 0, 0,
+                                       min_width, min_height,
+                                       out_rects, info);
+}
+
+static gboolean
+layout_adaptive_body (const TileflipRect  *area,
+                      guint                n_windows,
+                      gint                min_width,
+                      gint                min_height,
+                      TileflipRect        *out_rects,
+                      TileflipLayoutInfo  *info)
 {
   guint rows, cols;
 
@@ -269,6 +283,217 @@ tileflip_layout_compute (const TileflipRect  *area,
       info->cols = cols;
       info->placed = n_windows;
     }
+
+  return TRUE;
+}
+
+/*
+ * Master-stack: one large "master" area and the other windows stacked
+ * next to it. The master takes the left half on landscape areas and the
+ * top half on portrait ones.
+ */
+static gboolean
+layout_master_stack (const TileflipRect  *area,
+                      guint                n_windows,
+                      gint                 min_width,
+                      gint                 min_height,
+                      TileflipRect        *out_rects)
+{
+  if (n_windows == 1)
+    {
+      out_rects[0] = *area;
+      return TRUE;
+    }
+
+  if (area->width >= area->height)
+    {
+      gint master_width = area->width / 2;
+      gint stack_height = area->height / (gint) (n_windows - 1);
+      gint i;
+
+      /* The stack cells must stay usable. */
+      if (stack_height < min_height || area->width - master_width < min_width)
+        return FALSE;
+
+      out_rects[0].x = area->x;
+      out_rects[0].y = area->y;
+      out_rects[0].width = master_width;
+      out_rects[0].height = area->height;
+
+      for (i = 1; i < (gint) n_windows; i++)
+        {
+          out_rects[i].x = area->x + master_width;
+          out_rects[i].y = area->y + (i - 1) * stack_height;
+          out_rects[i].width = area->width - master_width;
+          out_rects[i].height = (i == (gint) n_windows - 1)
+                                 ? area->height - (i - 1) * stack_height
+                                 : stack_height;
+        }
+    }
+  else
+    {
+      gint master_height = area->height / 2;
+      gint stack_width = area->width / (gint) (n_windows - 1);
+      gint i;
+
+      if (stack_width < min_width || area->height - master_height < min_height)
+        return FALSE;
+
+      out_rects[0].x = area->x;
+      out_rects[0].y = area->y;
+      out_rects[0].width = area->width;
+      out_rects[0].height = master_height;
+
+      for (i = 1; i < (gint) n_windows; i++)
+        {
+          out_rects[i].x = area->x + (i - 1) * stack_width;
+          out_rects[i].y = area->y + master_height;
+          out_rects[i].width = (i == (gint) n_windows - 1)
+                                 ? area->width - (i - 1) * stack_width
+                                 : stack_width;
+          out_rects[i].height = area->height - master_height;
+        }
+    }
+
+  return TRUE;
+}
+
+/* Grid for every count: reuse the adaptive grid chooser with the special
+ * layouts disabled. */
+static gboolean
+layout_grid (const TileflipRect  *area,
+             guint                n_windows,
+             gint                 min_width,
+             gint                 min_height,
+             TileflipRect        *out_rects,
+             TileflipLayoutInfo  *info)
+{
+  guint rows, cols;
+
+  if (!choose_grid (area, n_windows, min_width, min_height, &rows, &cols))
+    return FALSE;
+
+  fill_grid (area, rows, cols, n_windows, out_rects);
+
+  if (info != NULL)
+    {
+      info->rows = rows;
+      info->cols = cols;
+      info->placed = n_windows;
+    }
+
+  return TRUE;
+}
+
+/* Insets every rectangle by the gap: half on each side, the odd pixel
+ * going to the right and bottom edges. */
+static void
+apply_gap (TileflipRect *rects,
+           guint         n,
+           gint          gap)
+{
+  guint i;
+
+  if (gap <= 0)
+    return;
+
+  for (i = 0; i < n; i++)
+    {
+      gint inset = gap / 2;
+
+      rects[i].x += inset;
+      rects[i].y += inset;
+      rects[i].width = MAX (rects[i].width - gap, 1);
+      rects[i].height = MAX (rects[i].height - gap, 1);
+    }
+}
+
+/*
+ * The historical adaptive layout: 2 side by side, 3 as one large area
+ * plus two stacked, 4 as a balanced 2x2 grid, more as an adaptive grid.
+ */
+
+gboolean
+tileflip_layout_compute_full (const TileflipRect      *area,
+                              guint                    n_windows,
+                              TileflipLayoutStrategy   strategy,
+                              gint                     gap,
+                              gint                     margin,
+                              gint                     min_width,
+                              gint                     min_height,
+                              TileflipRect            *out_rects,
+                              TileflipLayoutInfo      *info)
+{
+  TileflipRect effective;
+  gboolean     ok;
+  gint         effective_min_width;
+  gint         effective_min_height;
+
+  g_return_val_if_fail (area != NULL, FALSE);
+  g_return_val_if_fail (area->width > 0 && area->height > 0, FALSE);
+  g_return_val_if_fail (n_windows == 0 || out_rects != NULL, FALSE);
+
+  /* The margin shrinks the available area before anything else. */
+  margin = MAX (margin, 0);
+  effective.x = area->x + margin;
+  effective.y = area->y + margin;
+  effective.width = MAX (area->width - 2 * margin, 1);
+  effective.height = MAX (area->height - 2 * margin, 1);
+
+  /* The gap insets each window, so the minimums must fit inside a gapless
+   * cell for the layout to be honest about feasibility. */
+  gap = MAX (gap, 0);
+  effective_min_width = MAX (min_width + gap, min_width);
+  effective_min_height = MAX (min_height + gap, min_height);
+
+  if (n_windows == 0)
+    return TRUE;
+
+  if (n_windows == 1)
+    {
+      out_rects[0] = effective;
+      apply_gap (out_rects, 1, gap);
+      if (info != NULL)
+        {
+          info->rows = 1;
+          info->cols = 1;
+          info->placed = 1;
+        }
+      return TRUE;
+    }
+
+  switch (strategy)
+    {
+    case TILEFLIP_LAYOUT_MASTER_STACK:
+      ok = layout_master_stack (&effective, n_windows,
+                                effective_min_width, effective_min_height,
+                                out_rects);
+      if (ok && info != NULL)
+        {
+          info->rows = 1;
+          info->cols = 2;
+          info->placed = n_windows;
+        }
+      break;
+
+    case TILEFLIP_LAYOUT_GRID:
+      ok = layout_grid (&effective, n_windows,
+                        effective_min_width, effective_min_height,
+                        out_rects, info);
+      break;
+
+    case TILEFLIP_LAYOUT_ADAPTIVE:
+    default:
+      ok = layout_adaptive_body (&effective, n_windows,
+                                  effective_min_width, effective_min_height,
+                                  out_rects, info);
+      break;
+    }
+
+  if (!ok)
+    return FALSE;
+
+  apply_gap (out_rects, n_windows, gap);
 
   return TRUE;
 }

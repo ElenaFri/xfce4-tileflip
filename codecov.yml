@@ -35,3 +35,5 @@ ignore:
   - src/tileflip-plugin.c
   - src/tileflip-window-list.c
   - src/tileflip-tiler.c
+  - src/tileflip-prefs.c
+  - src/tileflip-dialog.c

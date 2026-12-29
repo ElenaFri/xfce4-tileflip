@@ -51,6 +51,7 @@ struct _TileflipWindow
 {
   gulong              xid;           /* X window ID */
   gchar             *title;         /* current name, may be %NULL */
+  gchar             *wm_class;      /* res_class of WM_CLASS, may be %NULL */
   gint               x;
   gint               y;
   gint               width;

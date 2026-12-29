@@ -23,6 +23,8 @@
 
 #include <glib.h>
 
+#include "tileflip-config.h"
+
 G_BEGIN_DECLS
 
 /**
@@ -55,12 +57,9 @@ struct _TileflipLayoutInfo
 };
 
 /*
- * Computes the layout for @n_windows inside @area, writing @n_windows
- * rectangles into @out_rects (row-major order, i.e. left to right, top to
- * bottom). Windows are assumed to accept at least @min_width x @min_height.
- *
- * Returns: %TRUE and fills @out_rects on success. %FALSE when no layout
- * can respect the minimum dimensions (nothing is written).
+ * Computes the default (adaptive) layout: gap and margin of zero,
+ * strategy %TILEFLIP_LAYOUT_ADAPTIVE. Kept for the historical callers;
+ * everything configurable goes through tileflip_layout_compute_full().
  */
 gboolean tileflip_layout_compute (const TileflipRect   *area,
                                   guint                 n_windows,
@@ -68,6 +67,32 @@ gboolean tileflip_layout_compute (const TileflipRect   *area,
                                   gint                  min_height,
                                   TileflipRect         *out_rects,
                                   TileflipLayoutInfo   *info);
+
+/*
+ * Computes the layout with all the configurable preferences.
+ *
+ * @strategy: how windows are arranged (see #TileflipLayoutStrategy).
+ * @gap: pixels of free space between the tiled windows (and between the
+ *   windows and the margin boundary), 0 for the compact historical look.
+ * @margin: pixels of free space kept around the workarea before layout.
+ *
+ * The gap insets each rectangle on every side; the margin shrinks the
+ * area first. Both are integer amounts, the odd pixel going to the
+ * right/bottom.
+ *
+ * Returns: %TRUE and fills @out_rects on success. %FALSE when the
+ * requested strategy cannot respect the minimum dimensions (nothing is
+ * written).
+ */
+gboolean tileflip_layout_compute_full (const TileflipRect      *area,
+                                       guint                    n_windows,
+                                       TileflipLayoutStrategy   strategy,
+                                       gint                     gap,
+                                       gint                     margin,
+                                       gint                     min_width,
+                                       gint                     min_height,
+                                       TileflipRect            *out_rects,
+                                       TileflipLayoutInfo      *info);
 
 /* Rectangle helpers, also used by callers to verify layouts. */
 gboolean tileflip_rect_overlaps  (const TileflipRect *a,

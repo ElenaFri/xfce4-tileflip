@@ -31,6 +31,7 @@ Build-time development packages (pick the names for your distribution):
 | ---------------- | -------------------- | ---------------------------- | ------------------- |
 | Panel plugin SDK | `xfce4-panel-devel`  | `libxfce4panel-2.0-dev`      | `xfce4-panel-devel` |
 | XFCE utilities   | `libxfce4util-devel` | `libxfce4util-dev`           | `libxfce4util-devel` |
+| Configuration    | `libxfconf-devel`    | `libxfconf-0-dev`            | `xfconf-devel`      |
 | Window discovery | `libwnck-devel`      | `libwnck-3-dev`              | `libwnck-devel`     |
 | GTK 3            | `gtk3-devel`         | `libgtk-3-dev`               | `gtk3-devel`        |
 | GLib 2           | `glib2-devel`        | `libglib2.0-dev`             | `glib2-devel`       |
@@ -86,11 +87,22 @@ Then: right-click the panel → **Panel** → **Add New Items…** → search fo
   swaps with it, a window dropped outside snaps back. Manual adjustments
   are never reset. Mid-drag, the engine never intervenes.
 - **Lifecycle** — while tiled, everything reconciles automatically: a new
-  window takes half of the largest one, a window that closes, gets
-  minimized, goes fullscreen or moves to another workspace hands its space
-  to its best neighbour, and everything that comes back is re-integrated.
-  Newcomers keep their pre-tiling geometry for the final restore. Screen,
-  monitor or panel changes trigger a full relayout.
+  window takes half of the largest one (unless disabled), a window that
+  closes, gets minimized, goes fullscreen or moves to another workspace
+  hands its space to its best neighbour, and everything that comes back
+  is re-integrated. Newcomers keep their pre-tiling geometry for the
+  final restore. Screen, monitor or panel changes trigger a full
+  relayout.
+- **Preferences** — the plugin's context menu opens a native GTK 3
+  dialog: layout strategy (adaptive, master-stack, grid), gap between
+  windows, outer margin, minimum dimensions, automatic integration,
+  dialog exclusions, maximized/minimized policies, WM_CLASS exclusions,
+  a global toggle shortcut — and an independent switch and layout
+  override per workspace. Everything persists through the plugin's own
+  xfconf channel (instant apply), survives sessions, and missing or
+  deleted settings fall back to safe defaults. Visual preferences
+  apply on the next activation: changing them never rearranges the
+  current layout.
 
 The pure logic (model, window records, layouts, interactive reconciliation)
 is GLib-only C, unit-tested with 100% line coverage. The X-facing layers
@@ -106,6 +118,7 @@ build/tools/tileflip-windows-dump 10      # list tracked windows, watch events
 build/tools/tileflip-tile-demo           # tile -> check -> restore
 build/tools/tileflip-interact-demo       # resize / swap / snap-back scenario
 build/tools/tileflip-flow-demo           # open / close / minimize / move scenario
+build/tools/tileflip-config-demo         # xfconf round-trip, per-workspace settings
 ```
 
 ## Limitations
@@ -115,8 +128,11 @@ build/tools/tileflip-flow-demo           # open / close / minimize / move scenar
   any.
 - Only single-monitor setups; the workarea of the active desktop is used.
 - Z-order and keyboard focus are not preserved across tile/restore.
-- Minimized windows are never touched; maximized and fullscreen ones are
-  released from the layout and re-integrated when they return to normal.
+- Minimized windows are never moved; maximized and fullscreen ones are
+  released from the layout by default and re-integrated when they return
+  to normal (configurable policies for maximized and minimized).
+- Visual preferences (layout, gap, margin) apply on the next activation of
+  the tiling, never mid-layout.
 - Screen, monitor or panel changes trigger a full relayout: manual
   adjustments cannot survive a change of the available area itself.
 - The EWMH maximize-horizontally/vertically distinction is not modeled.

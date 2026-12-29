@@ -36,6 +36,15 @@ tileflip_interact_demo = executable(
 tileflip_flow_demo = executable(
   'tileflip-flow-demo',
   'tileflip-flow-demo.c',
-  dependencies: tileflip_engine_dep,
+  dependencies: [tileflip_engine_dep, tileflip_prefs_dep],
+  install: false,
+)
+
+# Verification driver for the configuration system (xfconf round-trip,
+# per-workspace preferences, engine application).
+tileflip_config_demo = executable(
+  'tileflip-config-demo',
+  'tileflip-config-demo.c',
+  dependencies: [tileflip_engine_dep, tileflip_prefs_dep],
   install: false,
 )

@@ -21,6 +21,7 @@ test_new_defaults (void)
 
   g_assert_cmpuint (window->xid, ==, 0);
   g_assert_null (window->title);
+  g_assert_null (window->wm_class);
   g_assert_cmpint (window->x, ==, 0);
   g_assert_cmpint (window->y, ==, 0);
   g_assert_cmpint (window->width, ==, 0);
@@ -44,6 +45,7 @@ test_copy_is_deep (void)
 
   window->xid = 0xdeadbeef;
   window->title = g_strdup ("Thunar");
+  window->wm_class = g_strdup ("Thunar");
   window->x = 10;
   window->y = 20;
   window->width = 800;
@@ -60,6 +62,7 @@ test_copy_is_deep (void)
 
   g_assert_cmpuint (copy->xid, ==, 0xdeadbeef);
   g_assert_cmpstr (copy->title, ==, "Thunar");
+  g_assert_cmpstr (copy->wm_class, ==, "Thunar");
   g_assert_cmpint (copy->x, ==, 10);
   g_assert_cmpint (copy->y, ==, 20);
   g_assert_cmpint (copy->width, ==, 800);

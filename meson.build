@@ -18,6 +18,7 @@ libxfce4panel_dep = dependency('libxfce4panel-2.0', version: '>= 4.14')
 libxfce4util_dep  = dependency('libxfce4util-1.0',  version: '>= 4.14')
 libwnck_dep       = dependency('libwnck-3.0')
 x11_dep           = dependency('x11')
+xfconf_dep        = dependency('libxfconf-0')
 
 # libm for the layout math (log), not pulled in by glib.
 m_dep = meson.get_compiler('c').find_library('m', required: false)

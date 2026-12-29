@@ -19,6 +19,7 @@
 
 #include <glib.h>
 
+#include "tileflip-config.h"
 #include "tileflip-layout.h"
 #include "tileflip-window-list.h"
 
@@ -46,6 +47,14 @@ typedef struct _TileflipTiler TileflipTiler;
 
 TileflipTiler         *tileflip_tiler_new          (TileflipWindowList *list);
 void                   tileflip_tiler_free         (TileflipTiler      *tiler);
+
+/*
+ * The preferences the engine consults at runtime: window eligibility
+ * (exclusions, maximized/minimized policies) and integration of newcomers.
+ * @config is copied: the caller keeps ownership of its own structure.
+ */
+void                   tileflip_tiler_set_config   (TileflipTiler      *tiler,
+                                                    const TileflipConfig *config);
 
 gboolean               tileflip_tiler_tile         (TileflipTiler      *tiler,
                                                     GError            **error);

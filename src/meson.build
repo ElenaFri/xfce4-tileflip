@@ -6,6 +6,7 @@ tileflip_core = static_library(
   'tileflip-window.c',
   'tileflip-layout.c',
   'tileflip-reconcile.c',
+  'tileflip-config.c',
   c_args: ['-DG_LOG_DOMAIN="TileFlip"'],
   dependencies: [glib_dep, m_dep],
   pic: true, # linked into the shared module below
@@ -48,20 +49,38 @@ tileflip_engine = static_library(
 tileflip_engine_dep = declare_dependency(
   link_with: tileflip_engine,
   include_directories: include_directories('.'),
-  dependencies: tileflip_discovery_dep,
+  dependencies: [tileflip_discovery_dep, m_dep],
+)
+
+# The xfconf persistence (no GTK): shared by the plugin and the tools.
+tileflip_prefs = static_library(
+  'tileflip-prefs',
+  'tileflip-prefs.c',
+  dependencies: [tileflip_core_dep, xfconf_dep],
+  pic: true,
+  install: false,
+)
+
+tileflip_prefs_dep = declare_dependency(
+  link_with: tileflip_prefs,
+  include_directories: include_directories('.'),
+  dependencies: [tileflip_core_dep, xfconf_dep],
 )
 
 # The loadable panel plugin: produces libtileflip.so in the panel plugins dir.
 shared_module(
   'tileflip',
   'tileflip-plugin.c',
+  'tileflip-dialog.c',
   name_prefix: 'lib',
   dependencies: [
     gtk_dep,
     libxfce4panel_dep,
     libxfce4util_dep,
+    xfconf_dep,
     tileflip_engine_dep,
     tileflip_core_dep,
+    tileflip_prefs_dep,
   ],
   install: true,
   install_dir: plugin_libdir,

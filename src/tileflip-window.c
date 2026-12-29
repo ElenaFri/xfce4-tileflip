@@ -43,6 +43,7 @@ tileflip_window_copy (const TileflipWindow *window)
   copy = g_new (TileflipWindow, 1);
   *copy = *window;
   copy->title = g_strdup (window->title);
+  copy->wm_class = g_strdup (window->wm_class);
 
   return copy;
 }
@@ -60,6 +61,7 @@ tileflip_window_free (TileflipWindow *window)
     return;
 
   g_free (window->title);
+  g_free (window->wm_class);
   g_free (window);
 }
 

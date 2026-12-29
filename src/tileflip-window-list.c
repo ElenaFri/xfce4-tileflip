@@ -82,6 +82,7 @@ record_new_from_wnck (WnckWindow *wnck_window)
 
   record->xid = wnck_window_get_xid (wnck_window);
   record->title = g_strdup (wnck_window_get_name (wnck_window));
+  record->wm_class = g_strdup (wnck_window_get_class_group_name (wnck_window));
   wnck_window_get_geometry (wnck_window,
                              &record->x, &record->y,
                              &record->width, &record->height);

@@ -1,10 +1,9 @@
 /*
  * tileflip-plugin.c
  *
- * The XFCE panel plugin layer for TileFlip. This is intentionally thin: it
- * creates a compact toggle button in the panel and keeps its icon and tooltip
- * in sync with the GTK-free #TileflipState model. No window management happens
- * here yet; this is the first-milestone skeleton.
+ * The XFCE panel plugin layer for TileFlip: a compact toggle button in the
+ * panel, driven by the #TileflipState model, plus the preferences dialog
+ * (tileflip-dialog.c) persisted through the plugin's own xfconf channel.
  *
  * Copyright (c) 2026 The TileFlip authors
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -12,10 +11,22 @@
 
 #include <gtk/gtk.h>
 #include <libxfce4panel/libxfce4panel.h>
+#include <xfconf/xfconf.h>
+#include <X11/Xlib.h>
+#include <gdk/gdkx.h>
+
+#define WNCK_I_KNOW_THIS_IS_UNSTABLE
+#include <libwnck/libwnck.h>
 
 #include "tileflip-state.h"
+#include "tileflip-config.h"
+#include "tileflip-dialog.h"
+#include "tileflip-prefs.h"
 #include "tileflip-tiler.h"
 #include "tileflip-window-list.h"
+#include "tileflip-window-list-private.h"
+
+#define TILEFLIP_SHORTCUT_PROP "shortcut"
 
 /**
  * TileflipPlugin:
@@ -25,12 +36,23 @@
  */
 typedef struct _TileflipPlugin
 {
-  XfcePanelPlugin   *panel_plugin;
-  GtkWidget         *button; /* GtkToggleButton */
-  GtkWidget         *image;  /* GtkImage shown inside @button */
-  TileflipState     *state;
-  TileflipWindowList *windows; /* created lazily on first activation */
-  TileflipTiler     *tiler;
+  XfcePanelPlugin    *panel_plugin;
+  GtkWidget          *button;   /* GtkToggleButton */
+  GtkWidget          *image;    /* GtkImage shown inside @button */
+  TileflipState      *state;
+  TileflipWindowList *windows;  /* created lazily on first activation */
+  TileflipTiler      *tiler;
+
+  /* Preferences (persisted in the plugin's xfconf channel). */
+  XfconfChannel      *channel;
+  TileflipConfig     *config;
+
+  /* Global keyboard shortcut, grabbed on the root window. */
+  guint               key_code;
+  GdkModifierType     key_mods;
+  GdkFilterReturn   (*key_filter) (GdkXEvent *xevent,
+                                   GdkEvent  *event,
+                                   gpointer   user_data);
 } TileflipPlugin;
 
 /* Forward declarations. */
@@ -42,12 +64,121 @@ static gboolean tileflip_plugin_size_changed (XfcePanelPlugin *panel_plugin,
                                               TileflipPlugin  *tileflip);
 static void     tileflip_plugin_free         (XfcePanelPlugin *panel_plugin,
                                               TileflipPlugin  *tileflip);
+static void     tileflip_plugin_configure    (XfcePanelPlugin *panel_plugin,
+                                              TileflipPlugin  *tileflip);
 
 /*
  * Register the plugin with the panel. This expands to the module entry points
  * (xfce_panel_module_construct, ...) that the panel's module loader expects.
  */
 XFCE_PANEL_PLUGIN_REGISTER (tileflip_plugin_construct)
+
+/* ---------- keyboard shortcut ---------- */
+
+/* (Re)grabs the configured accelerator, releasing any previous grab. */
+static void
+tileflip_plugin_grab_shortcut (TileflipPlugin *tileflip)
+{
+  Display *xdisplay = gdk_x11_get_default_xdisplay ();
+  Window    root = DefaultRootWindow (xdisplay);
+
+  /* Release any previous grab. */
+  if (tileflip->key_code != 0)
+    {
+      gdk_x11_display_error_trap_push (gdk_display_get_default ()) ;
+      XUngrabKey (xdisplay, tileflip->key_code,
+                  tileflip->key_mods | gtk_accelerator_get_default_mod_mask (),
+                  root);
+      XFlush (xdisplay);
+      gdk_x11_display_error_trap_pop_ignored (gdk_display_get_default ()) ;
+      tileflip->key_code = 0;
+    }
+
+  if (tileflip->config->shortcut == NULL
+      || tileflip->config->shortcut[0] == '\0')
+    return;
+
+  {
+    guint           keysym = 0;
+    GdkModifierType mods = 0;
+
+    gtk_accelerator_parse (tileflip->config->shortcut, &keysym, &mods);
+
+    if (keysym == 0)
+      return;
+
+    tileflip->key_code = XKeysymToKeycode (xdisplay, keysym);
+    tileflip->key_mods = mods;
+
+    gdk_x11_display_error_trap_push (gdk_display_get_default ()) ;
+    XGrabKey (xdisplay, tileflip->key_code,
+              mods | gtk_accelerator_get_default_mod_mask (),
+              root, False, GrabModeAsync, GrabModeAsync);
+    XFlush (xdisplay);
+    gdk_x11_display_error_trap_pop_ignored (gdk_display_get_default ()) ;
+  }
+}
+
+/* Root event filter: fires the toggle when the grab matches. */
+static GdkFilterReturn
+tileflip_plugin_key_filter (GdkXEvent *xevent,
+                            GdkEvent  *event,
+                            gpointer   user_data)
+{
+  TileflipPlugin *tileflip = user_data;
+  XEvent         *xev = (XEvent *) xevent;
+
+  (void) event;
+
+  if (xev->type != KeyPress)
+    return GDK_FILTER_CONTINUE;
+
+  if (xev->xkey.keycode == tileflip->key_code
+      && (xev->xkey.state & gtk_accelerator_get_default_mod_mask ())
+           == (tileflip->key_mods
+               & gtk_accelerator_get_default_mod_mask ()))
+    {
+      gtk_toggle_button_set_active (
+          GTK_TOGGLE_BUTTON (tileflip->button),
+          !gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (tileflip->button)));
+      return GDK_FILTER_REMOVE;
+    }
+
+  return GDK_FILTER_CONTINUE;
+}
+
+/* ---------- preferences application ---------- */
+
+/* Applies the preferences that take effect immediately:
+ *  - the keyboard shortcut grab,
+ *  - the engine policies (exclusions, window handling),
+ * Visual preferences (layout, gap, margin) apply on the next activation:
+ * changing them while tiled must not rearrange windows. */
+static void
+tileflip_plugin_apply_config (TileflipPlugin *tileflip)
+{
+  tileflip_plugin_grab_shortcut (tileflip);
+
+  if (tileflip->tiler != NULL)
+    tileflip_tiler_set_config (tileflip->tiler, tileflip->config);
+}
+
+/* Reacts to any change of the preferences in xfconf (the dialog, another
+ * instance, or xfconf-query from a terminal). */
+static void
+tileflip_plugin_channel_changed (XfconfChannel *channel,
+                                 const gchar   *property,
+                                 TileflipPlugin *tileflip)
+{
+  (void) channel;
+  (void) property;
+
+  /* The full reload is cheap and idempotent. */
+  tileflip_prefs_load_config (tileflip->channel, tileflip->config);
+  tileflip_plugin_apply_config (tileflip);
+}
+
+/* ---------- toggle & lifecycle ---------- */
 
 /* Refresh the icon and tooltip from the current mode. */
 static void
@@ -87,6 +218,7 @@ tileflip_plugin_toggled (GtkToggleButton *button,
         {
           tileflip->windows = tileflip_window_list_new ();
           tileflip->tiler = tileflip_tiler_new (tileflip->windows);
+          tileflip_tiler_set_config (tileflip->tiler, tileflip->config);
         }
 
       if (!tileflip_tiler_tile (tileflip->tiler, &error))
@@ -125,6 +257,30 @@ tileflip_plugin_size_changed (XfcePanelPlugin *panel_plugin,
   return TRUE;
 }
 
+/* The preferences dialog: closed when the plugin is removed. */
+static void
+tileflip_plugin_configure (XfcePanelPlugin *panel_plugin,
+                           TileflipPlugin  *tileflip)
+{
+  GtkWidget *dialog;
+  gint       n_workspaces = 5; /* fallback when the screen is unknown yet */
+
+  if (tileflip->windows != NULL)
+    {
+      WnckScreen *screen = tileflip_window_list_get_screen (tileflip->windows);
+
+      if (screen != NULL)
+        n_workspaces = MAX (wnck_screen_get_workspace_count (screen), 1);
+    }
+
+  dialog = tileflip_dialog_new (panel_plugin, tileflip->channel,
+                                tileflip->config, n_workspaces);
+
+  g_signal_connect_swapped (dialog, "delete-event",
+                            G_CALLBACK (gtk_widget_destroy), dialog);
+  gtk_widget_show (dialog);
+}
+
 /* Release per-instance resources when the plugin is removed. */
 static void
 tileflip_plugin_free (XfcePanelPlugin *panel_plugin,
@@ -139,6 +295,11 @@ tileflip_plugin_free (XfcePanelPlugin *panel_plugin,
   tileflip_tiler_free (tileflip->tiler);
   tileflip_window_list_free (tileflip->windows);
   tileflip_state_free (tileflip->state);
+  tileflip_config_free (tileflip->config);
+
+  if (tileflip->channel != NULL)
+    g_object_unref (tileflip->channel);
+
   g_free (tileflip);
 }
 
@@ -150,6 +311,14 @@ tileflip_plugin_construct (XfcePanelPlugin *panel_plugin)
 
   tileflip->panel_plugin = panel_plugin;
   tileflip->state        = tileflip_state_new ();
+
+  /* Preferences: the plugin's own xfconf channel (native XFCE mechanism). */
+  tileflip->channel = xfce_panel_plugin_xfconf_channel_new (panel_plugin);
+  tileflip->config  = tileflip_config_new ();
+  tileflip_prefs_load_config (tileflip->channel, tileflip->config);
+
+  g_signal_connect (tileflip->channel, "property-changed",
+                    G_CALLBACK (tileflip_plugin_channel_changed), tileflip);
 
   /* A panel-styled, borderless toggle button hosting a single icon. */
   tileflip->button = xfce_panel_create_toggle_button ();
@@ -165,12 +334,22 @@ tileflip_plugin_construct (XfcePanelPlugin *panel_plugin)
   /* Keep the right-click panel menu reachable from the button. */
   xfce_panel_plugin_add_action_widget (panel_plugin, tileflip->button);
 
+  /* The context-menu entry for the preferences dialog. */
+  xfce_panel_plugin_menu_show_configure (panel_plugin);
+  g_signal_connect (panel_plugin, "configure-plugin",
+                    G_CALLBACK (tileflip_plugin_configure), tileflip);
+
   g_signal_connect (tileflip->button, "toggled",
                     G_CALLBACK (tileflip_plugin_toggled), tileflip);
   g_signal_connect (panel_plugin, "size-changed",
                     G_CALLBACK (tileflip_plugin_size_changed), tileflip);
   g_signal_connect (panel_plugin, "free-data",
                     G_CALLBACK (tileflip_plugin_free), tileflip);
+
+  /* The global keyboard shortcut: grab on the root window. */
+  tileflip->key_filter = tileflip_plugin_key_filter;
+  gdk_window_add_filter (NULL, tileflip->key_filter, tileflip);
+  tileflip_plugin_grab_shortcut (tileflip);
 
   /* Reflect the initial OFF state before the plugin is shown. */
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (tileflip->button),

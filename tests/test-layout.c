@@ -18,6 +18,11 @@
 
 /* Default test area: a wide screen minus the panel, like a real workarea. */
 static const TileflipRect AREA = { .x = 0, .y = 30, .width = 1872, .height = 1170 };
+#define AREA_X (AREA.x)
+#define AREA_Y (AREA.y)
+#define AREA_W (AREA.width)
+#define AREA_H (AREA.height)
+#define THE_AREA AREA
 #define MIN_W 400
 #define MIN_H 300
 
@@ -299,7 +304,163 @@ test_three_windows_grid_fallback (void)
 static void
 test_zero_windows (void)
 {
-  g_assert_true (tileflip_layout_compute (&AREA, 0, MIN_W, MIN_H, NULL, NULL));
+  g_assert_true (tileflip_layout_compute (&THE_AREA, 0, MIN_W, MIN_H, NULL, NULL));
+}
+
+/* ===== configurable strategies, gap and margin (compute_full) ===== */
+
+/* Master-stack: one large area on the left, the rest stacked right. */
+static void
+test_master_stack_landscape (void)
+{
+  TileflipRect rects[4];
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 4, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+
+  /* The master takes the left half, full height. */
+  g_assert_cmpint (rects[0].x, ==, AREA_X);
+  g_assert_cmpint (rects[0].y, ==, AREA_Y);
+  g_assert_cmpint (rects[0].width, ==, AREA_W / 2);
+  g_assert_cmpint (rects[0].height, ==, AREA_H);
+
+  /* The three others stack in the right half. */
+  for (gint i = 1; i < 4; i++)
+    {
+      g_assert_cmpint (rects[i].x, ==, AREA_X + AREA_W / 2);
+      g_assert_cmpint (rects[i].width, ==, AREA_W - AREA_W / 2);
+      g_assert_cmpint (rects[i].height, >=, MIN_H);
+    }
+  g_assert_cmpint (rects[1].y + rects[1].height, ==, rects[2].y);
+  g_assert_cmpint (rects[2].y + rects[2].height, ==, rects[3].y);
+  g_assert_cmpint (rects[3].y + rects[3].height, ==, AREA_Y + AREA_H);
+}
+
+/* Master-stack on a portrait area: the master is on top. */
+static void
+test_master_stack_portrait (void)
+{
+  TileflipRect portrait = { .x = 0, .y = 0, .width = 1000, .height = 1600 };
+  TileflipRect rects[2];
+
+  g_assert_true (tileflip_layout_compute_full (
+      &portrait, 2, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+
+  g_assert_cmpint (rects[0].height, ==, 800);
+  g_assert_cmpint (rects[0].width, ==, 1000);
+  g_assert_cmpint (rects[1].y, ==, 800);
+}
+
+/* Grid strategy for 3 windows: a plain 2x2 grid with an empty cell. */
+static void
+test_grid_strategy_three_windows (void)
+{
+  TileflipRect rects[3];
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 3, TILEFLIP_LAYOUT_GRID, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+
+  /* A plain grid for every count: 3 windows in a 1x3 grid (the grid
+   * chooser minimizes empty cells), NOT the large+stack shape the
+   * adaptive strategy would pick. The distinction: all three windows
+   * share the same height. */
+  g_assert_cmpint (rects[0].y, ==, AREA_Y);
+  g_assert_cmpint (rects[1].y, ==, AREA_Y);
+  g_assert_cmpint (rects[2].y, ==, AREA_Y);
+  g_assert_cmpint (rects[0].height, ==, rects[1].height);
+  g_assert_cmpint (rects[1].height, ==, rects[2].height);
+  g_assert_cmpint (rects[0].width, ==, rects[1].width);
+  g_assert_cmpint (rects[0].width, ==, AREA_W / 3);
+}
+
+/* The gap insets every window on every side. */
+static void
+test_gap_between_windows (void)
+{
+  TileflipRect rects[2];
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, 10, 0, MIN_W, MIN_H,
+      rects, NULL));
+
+  /* The layout was computed on the full area, then each rect inset. */
+  g_assert_cmpint (rects[0].x, ==, AREA_X + 5);
+  g_assert_cmpint (rects[0].width, ==, AREA_W / 2 - 10);
+  g_assert_cmpint (rects[1].x, ==, AREA_X + AREA_W / 2 + 5);
+  g_assert_cmpint (rects[1].width, ==, AREA_W - AREA_W / 2 - 10);
+
+  /* Visible gap between the two, no overlap. */
+  g_assert_cmpint (rects[0].x + rects[0].width, <=, rects[1].x);
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+}
+
+/* The margin shrinks the available area before layout. */
+static void
+test_margin_around (void)
+{
+  TileflipRect rects[2];
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, 0, 20, MIN_W, MIN_H,
+      rects, NULL));
+
+  g_assert_cmpint (rects[0].x, ==, AREA_X + 20);
+  g_assert_cmpint (rects[0].y, ==, AREA_Y + 20);
+  g_assert_cmpint (rects[1].x, ==, AREA_X + 20 + (AREA_W - 40) / 2);
+  g_assert_cmpint (rects[1].y + rects[1].height, ==, AREA_Y + AREA_H - 20);
+}
+
+/* Gap and margin combine: margin first, then gap. */
+static void
+test_gap_and_margin (void)
+{
+  TileflipRect rects[2];
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, 8, 20, MIN_W, MIN_H,
+      rects, NULL));
+
+  g_assert_cmpint (rects[0].x, ==, AREA_X + 20 + 4);
+  g_assert_cmpint (rects[0].y, ==, AREA_Y + 20 + 4);
+}
+
+/* Master-stack refuses when the stack cannot host the minimums. */
+static void
+test_master_stack_infeasible (void)
+{
+  TileflipRect rects[16];
+
+  /* 16 windows on 1170px of stack height: 15 cells of 78px each, below
+   * the 300px minimum. */
+  g_assert_false (tileflip_layout_compute_full (
+      &THE_AREA, 16, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+}
+
+/* The historical entry point behaves exactly like compute_full with
+ * the default preferences. */
+static void
+test_legacy_entry_point_matches (void)
+{
+  TileflipRect legacy[3];
+  TileflipRect full[3];
+
+  g_assert_true (tileflip_layout_compute (&THE_AREA, 3, MIN_W, MIN_H,
+                                          legacy, NULL));
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 3, TILEFLIP_LAYOUT_ADAPTIVE, 0, 0, MIN_W, MIN_H,
+      full, NULL));
+
+  for (guint i = 0; i < 3; i++)
+    {
+      g_assert_cmpint (legacy[i].x, ==, full[i].x);
+      g_assert_cmpint (legacy[i].y, ==, full[i].y);
+      g_assert_cmpint (legacy[i].width, ==, full[i].width);
+      g_assert_cmpint (legacy[i].height, ==, full[i].height);
+    }
 }
 
 /* Rect helpers behave as expected. */
@@ -346,6 +507,14 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/layout/infeasible", test_infeasible_returns_false);
   g_test_add_func ("/tileflip/layout/deterministic", test_deterministic);
   g_test_add_func ("/tileflip/layout/zero-windows", test_zero_windows);
+  g_test_add_func ("/tileflip/layout/master-stack-landscape", test_master_stack_landscape);
+  g_test_add_func ("/tileflip/layout/master-stack-portrait", test_master_stack_portrait);
+  g_test_add_func ("/tileflip/layout/grid-strategy-three", test_grid_strategy_three_windows);
+  g_test_add_func ("/tileflip/layout/gap-between-windows", test_gap_between_windows);
+  g_test_add_func ("/tileflip/layout/margin-around", test_margin_around);
+  g_test_add_func ("/tileflip/layout/gap-and-margin", test_gap_and_margin);
+  g_test_add_func ("/tileflip/layout/master-stack-infeasible", test_master_stack_infeasible);
+  g_test_add_func ("/tileflip/layout/legacy-entry-point-matches", test_legacy_entry_point_matches);
   g_test_add_func ("/tileflip/layout/rect-helpers", test_rect_helpers);
 
   return g_test_run ();

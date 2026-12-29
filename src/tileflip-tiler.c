@@ -22,6 +22,7 @@
 #define WNCK_I_KNOW_THIS_IS_UNSTABLE
 #include <libwnck/libwnck.h>
 
+#include "tileflip-config.h"
 #include "tileflip-reconcile.h"
 #include "tileflip-tiler.h"
 #include "tileflip-window-list-private.h"
@@ -73,6 +74,7 @@ struct _TileflipTiler
   guint               watch_id;
   Atom                watch_workarea_atom;
   GArray             *pending;   /* PendingApply: our geometry requests in flight */
+  TileflipConfig     *config;    /* copy of the preferences, never NULL */
 };
 
 /* One of our geometry requests, waiting for the window manager to apply
@@ -450,20 +452,43 @@ find_record (TileflipTiler *tiler,
   return NULL;
 }
 
-/* Whether a record belongs to the tiled layout of the active workspace.
- * Minimized, maximized and fullscreen windows are excluded — the user
- * chose to take them out — as are windows on other workspaces. */
+/*
+ * Whether a record belongs to the tiled layout of the active workspace.
+ * The user's configurable policies apply: the WM_CLASS exclusions, the
+ * treatment of maximized windows (fullscreen ones are always released —
+ * tiling over them would fight the user), and the minimized policy. */
 static gboolean
-record_eligible (const TileflipWindow *record,
+record_eligible (const TileflipTiler *tiler,
+                 const TileflipWindow *record,
                  gint                  active_workspace)
 {
   if (record == NULL)
     return FALSE;
 
-  if (record->minimized || record->maximized || record->fullscreen)
+  if (record->fullscreen)
+    return FALSE;
+
+  if (record->maximized
+      && tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_RELEASE)
+    return FALSE;
+
+  /* TILEFLIP_MINIMIZED_KEEP: the window stays in the model, untouched.
+   * RELEASE: it leaves (its space is swallowed by a neighbour). */
+  if (record->minimized
+      && tiler->config->minimized_policy == TILEFLIP_MINIMIZED_RELEASE)
     return FALSE;
 
   if (record->workspace != active_workspace && record->workspace != -1)
+    return FALSE;
+
+  if (tileflip_config_excludes_class (tiler->config, record->wm_class))
+    return FALSE;
+
+  /* Dialogs and transients are excluded by preference; utility windows
+   * with a NORMAL type but transient behaviour also leave here. */
+  if (tiler->config->exclude_dialogs
+      && (record->type == TILEFLIP_WINDOW_DIALOG
+          || record->type == TILEFLIP_WINDOW_UTILITY))
     return FALSE;
 
   return TRUE;
@@ -650,7 +675,19 @@ reconcile_lifecycle (TileflipTiler *tiler)
       gulong              xid = g_array_index (tiler->placed, PlacedWindow, i).xid;
       const TileflipWindow *record = find_record (tiler, xid);
 
-      if (record_eligible (record, active_workspace))
+      if (record_eligible (tiler, record, active_workspace))
+        continue;
+
+      /* MINIMIZED_KEEP: the window stays in the model untouched — its
+       * rectangle stays reserved until it comes back. */
+      if (record != NULL && record->minimized
+          && tiler->config->minimized_policy == TILEFLIP_MINIMIZED_KEEP)
+        continue;
+
+      /* MAXIMIZED_TILE: an unmaximize is in flight; give the window a
+       * moment before re-judging it. */
+      if (record != NULL && record->maximized
+          && tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_TILE)
         continue;
 
       if (g_getenv ("TILEFLIP_DEBUG") != NULL)
@@ -666,13 +703,17 @@ reconcile_lifecycle (TileflipTiler *tiler)
       changed = TRUE;
     }
 
-  /* Windows that arrived, in discovery order. */
+  /* Windows that arrived, in discovery order. The auto-integration
+   * preference gates this: disabled, newcomers stay floating. */
   n_records = tileflip_window_list_n_windows (tiler->list);
   for (i = 0; i < n_records; i++)
     {
       const TileflipWindow *record = tileflip_window_list_get (tiler->list, i);
 
-      if (!record_eligible (record, active_workspace))
+      if (!record_eligible (tiler, record, active_workspace))
+        continue;
+
+      if (!tiler->config->auto_integrate)
         continue;
 
       if (placed_contains (tiler, record->xid))
@@ -735,7 +776,7 @@ relayout (TileflipTiler *tiler)
     {
       gulong xid = g_array_index (tiler->placed, PlacedWindow, i).xid;
 
-      if (!record_eligible (find_record (tiler, xid), active_workspace))
+      if (!record_eligible (tiler, find_record (tiler, xid), active_workspace))
         g_array_remove_index (tiler->placed, i);
     }
 
@@ -748,9 +789,12 @@ relayout (TileflipTiler *tiler)
 
   rects = g_new (TileflipRect, n);
 
-  if (!tileflip_layout_compute (&tiler->workarea, n,
-                                tiler->min_width, tiler->min_height,
-                                rects, &tiler->layout))
+  if (!tileflip_layout_compute_full (&tiler->workarea, n,
+                                     tiler->config->strategy,
+                                     tiler->config->gap,
+                                     tiler->config->margin,
+                                     tiler->min_width, tiler->min_height,
+                                     rects, &tiler->layout))
     {
       g_warning ("TileFlip: no layout for %u windows after the workarea "
                  "changed; keeping the current layout", n);
@@ -896,9 +940,22 @@ reconcile_now (TileflipTiler *tiler)
 
       pending_clear_landed (tiler, placed->xid, &actual[i]);
 
-      /* A window the user chose to maximize or minimize is left alone. */
+      /* A window the user took out of the normal flow is left alone;
+       * the configurable policies decide which ones. */
+      if (wnck_window_is_fullscreen (wnck_window))
+        continue;
+
       if (wnck_window_is_maximized (wnck_window)
-          || wnck_window_is_minimized (wnck_window))
+          && tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_RELEASE)
+        continue;
+
+      if (wnck_window_is_minimized (wnck_window)
+          && tiler->config->minimized_policy == TILEFLIP_MINIMIZED_RELEASE)
+        continue;
+
+      /* MINIMIZED_KEEP windows stay in the model untouched: their
+       * geometry is irrelevant while hidden, skip the diff. */
+      if (wnck_window_is_minimized (wnck_window))
         continue;
 
       if (!model_rect_equal (&rects[i], &actual[i]))
@@ -1076,8 +1133,24 @@ tileflip_tiler_new (TileflipWindowList *list)
   tiler->saved = g_array_new (FALSE, FALSE, sizeof (SavedWindow));
   tiler->placed = g_array_new (FALSE, FALSE, sizeof (PlacedWindow));
   tiler->pending = g_array_new (FALSE, FALSE, sizeof (PendingApply));
+  tiler->config = tileflip_config_new ();
 
   return tiler;
+}
+
+void
+tileflip_tiler_set_config (TileflipTiler     *tiler,
+                           const TileflipConfig *config)
+{
+  g_return_if_fail (tiler != NULL);
+  g_return_if_fail (config != NULL);
+
+  tileflip_config_free (tiler->config);
+  tiler->config = tileflip_config_copy (config);
+  tileflip_config_sanitize (tiler->config);
+
+  /* The minimums are consulted at tile time: a change applies on the next
+   * activation, never rearranging the current layout. */
 }
 
 gboolean
@@ -1133,6 +1206,30 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
 
   candidates = collect_candidates (tiler->list, active_workspace);
 
+  /* Under the TILE policy, maximized windows are unmaximized first, so
+   * the wait for the WM applies here too. */
+  if (tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_TILE)
+    {
+      GArray *maximized = g_array_new (FALSE, FALSE, sizeof (gulong));
+
+      for (i = 0; i < candidates->len; i++)
+        {
+          gulong      xid = g_array_index (candidates, gulong, i);
+          WnckWindow *wnck_window = tileflip_window_list_find_wnck (tiler->list, xid);
+
+          if (wnck_window != NULL && wnck_window_is_maximized (wnck_window))
+            {
+              wnck_window_unmaximize (wnck_window);
+              g_array_append_val (maximized, xid);
+            }
+        }
+
+      if (maximized->len > 0)
+        wait_unmaximized (tiler->list, maximized);
+
+      g_array_unref (maximized);
+    }
+
   /* The layout must respect every window: use the largest minimum. */
   for (i = 0; i < candidates->len; i++)
     {
@@ -1143,15 +1240,24 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
       min_height = MAX (min_height, h);
     }
 
+  /* The minimums from the preferences are a floor; per-window WM hints
+   * can only raise them. */
+  min_width = MAX (min_width, tiler->config->min_width);
+  min_height = MAX (min_height, tiler->config->min_height);
+  tileflip_config_sanitize (tiler->config);
+
   /* Cache the bottleneck: interactive reconciliation clamps with it. */
   tiler->min_width = min_width;
   tiler->min_height = min_height;
 
   rects = g_new (TileflipRect, candidates->len);
 
-  if (!tileflip_layout_compute (&tiler->workarea, candidates->len,
-                                min_width, min_height,
-                                rects, &tiler->layout))
+  if (!tileflip_layout_compute_full (&tiler->workarea, candidates->len,
+                                     tiler->config->strategy,
+                                     tiler->config->gap,
+                                     tiler->config->margin,
+                                     min_width, min_height,
+                                     rects, &tiler->layout))
     {
       g_set_error (error, TILEFLIP_TILER_ERROR,
                    TILEFLIP_TILER_ERROR_INFEASIBLE,
@@ -1318,6 +1424,7 @@ tileflip_tiler_free (TileflipTiler *tiler)
 
   stop_monitoring (tiler);
 
+  tileflip_config_free (tiler->config);
   g_array_unref (tiler->saved);
   g_array_unref (tiler->placed);
   g_array_unref (tiler->pending);
