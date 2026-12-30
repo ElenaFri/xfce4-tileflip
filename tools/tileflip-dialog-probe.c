@@ -152,6 +152,11 @@ main (int argc, char **argv)
       ? "RESULT: ALL PASS — the dialog persists everything"
       : "RESULT: FAILURES — the dialog loses settings");
 
+  /* Destroy the dialog exactly like the panel does when it is closed: a
+   * leak tied to the dialog's lifetime would surface at process exit. */
+  gtk_widget_destroy (dialog);
+  pump ();
+
   /* Leave plugin-99 in place for xfconf-query inspection, then clean. */
   xfconf_channel_reset_property (channel, "/general", TRUE);
   tileflip_config_free (reloaded);

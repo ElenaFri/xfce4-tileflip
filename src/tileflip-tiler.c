@@ -104,7 +104,12 @@ struct _TileflipTiler
   gint                min_width;   /* bottleneck minimums, cached at tile time */
   gint                min_height;
   guint               monitor_id; /* settle-check timeout */
-  gint64              last_event_us;
+  gint64              last_event_us;    /* poked on every tracked change */
+  gint64              last_reconcile_us; /* when the last reconcile pass
+                                             ran: a pass only re-runs when
+                                             new events arrived since, or
+                                             when applies are still in
+                                             flight — no idle polling */
   Display            *watch_display;    /* private connection: screen changes */
   GIOChannel         *watch_channel;
   guint               watch_id;
@@ -1381,8 +1386,29 @@ monitor_tick (gpointer user_data)
   if (!tiler->current->tiled)
     return G_SOURCE_REMOVE;
 
-  if (g_get_monotonic_time () - tiler->last_event_us >= TILEFLIP_SETTLE_US)
-    reconcile_now (tiler);
+  if (g_get_monotonic_time () - tiler->last_event_us < TILEFLIP_SETTLE_US)
+    return G_SOURCE_CONTINUE;
+
+  /*
+   * Reconcile only when something new happened since the last pass — new
+   * geometry/lifecycle events, or applies still waiting for the window
+   * manager (their retries and landing checks need the passes). With
+   * nothing pending and nothing new, the tick is a no-op: the layout is
+   * settled and every change pokes last_event_us, so the next pass is
+   * one settle window away. This keeps a tiled desktop from polling X
+   * (geometry reads, _GTK_FRAME_EXTENTS property reads) ten times a
+   * second while idle.
+   */
+  if (tiler->last_event_us <= tiler->last_reconcile_us
+      && tiler->pending->len == 0)
+    return G_SOURCE_CONTINUE;
+
+  tiler->last_reconcile_us = g_get_monotonic_time ();
+
+  if (g_getenv ("TILEFLIP_DEBUG") != NULL)
+    g_printerr ("TileFlip [debug]: reconcile pass\n");
+
+  reconcile_now (tiler);
 
   return G_SOURCE_CONTINUE;
 }

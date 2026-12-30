@@ -22,6 +22,19 @@
 
 #include <string.h>
 
+/*
+ * GPtrArray free func for GValue* entries: g_value_unset() alone clears the
+ * contents but leaves the struct itself allocated — free both.
+ */
+static void
+value_free (gpointer data)
+{
+  GValue *value = data;
+
+  g_value_unset (value);
+  g_free (value);
+}
+
 /* ---------- the dialog ---------- */
 
 typedef struct
@@ -182,7 +195,7 @@ excluded_changed (GtkEntry    *entry,
 {
   const gchar *text = gtk_entry_get_text (entry);
   gchar **parts = g_strsplit (text, ",", -1);
-  GPtrArray *classes = g_ptr_array_new_with_free_func ((GDestroyNotify) g_value_unset);
+  GPtrArray *classes = g_ptr_array_new_with_free_func (value_free);
   gchar **klass;
 
   for (klass = parts; *klass != NULL; klass++)
@@ -251,6 +264,12 @@ build_general_page (XfconfChannel *channel,
 
   page->channel = channel;
   page->workspace = workspace;
+
+  /* The page is the user_data of every handler below and outlives them all
+   * (children dispose — disconnecting — before the box finalizes): tie its
+   * lifetime to the box so closing the preferences dialog does not leak
+   * it. */
+  g_object_set_data_full (G_OBJECT (box), "tileflip-page", page, g_free);
 
   gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
   gtk_grid_set_column_spacing (GTK_GRID (grid), 12);

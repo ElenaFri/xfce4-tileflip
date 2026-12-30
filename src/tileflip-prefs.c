@@ -15,6 +15,21 @@
 #include "tileflip-prefs.h"
 
 /*
+ * GPtrArray free func for GValue* entries: g_value_unset() alone clears the
+ * contents but leaves the struct itself allocated — free both (the entries
+ * are g_new0'd per saved setting; a free_func of bare g_value_unset was
+ * leaking one struct per entry).
+ */
+static void
+value_free (gpointer data)
+{
+  GValue *value = data;
+
+  g_value_unset (value);
+  g_free (value);
+}
+
+/*
  * Loads the general preferences from the channel into @config, applying
  * defaults for missing properties (first run, reset, or a half-deleted
  * configuration).
@@ -55,8 +70,10 @@ tileflip_prefs_load_config (XfconfChannel *channel,
 
   g_free (config->shortcut);
   name = tileflip_config_prop_name ("shortcut");
+  /* xfconf_channel_get_string() returns a newly allocated string: take
+   * ownership directly (a g_strdup here would leak the original). */
   config->shortcut = xfconf_channel_has_property (channel, name)
-                       ? g_strdup (xfconf_channel_get_string (channel, name, NULL))
+                       ? xfconf_channel_get_string (channel, name, NULL)
                        : NULL;
 
   /* The excluded classes travel as a GPtrArray of GValue strings. */
@@ -125,7 +142,7 @@ tileflip_prefs_save_config (XfconfChannel *channel,
     xfconf_channel_reset_property (channel, name, FALSE);
 
   {
-    GPtrArray *stored = g_ptr_array_new_with_free_func ((GDestroyNotify) g_value_unset);
+    GPtrArray *stored = g_ptr_array_new_with_free_func (value_free);
     guint      i;
 
     for (i = 0; i < config->excluded_classes->len; i++)

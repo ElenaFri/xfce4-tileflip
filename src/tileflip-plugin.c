@@ -452,11 +452,32 @@ static void
 tileflip_plugin_free (XfcePanelPlugin *panel_plugin,
                       TileflipPlugin  *tileflip)
 {
+  Display *xdisplay;
+
   (void) panel_plugin;
 
   /* Leaving windows tiled behind would be rude: restore first. */
   if (tileflip->tiler != NULL)
     tileflip_tiler_restore (tileflip->tiler, NULL);
+
+  /* Release the global key grab, then the root event filter: a filter left
+   * behind would call back into freed memory on the next key press, and
+   * the grab would keep consuming the shortcut forever. */
+  xdisplay = gdk_x11_get_default_xdisplay ();
+
+  if (tileflip->key_code != 0)
+    {
+      gdk_x11_display_error_trap_push (gdk_display_get_default ());
+      XUngrabKey (xdisplay, tileflip->key_code,
+                  tileflip->key_mods | gtk_accelerator_get_default_mod_mask (),
+                  DefaultRootWindow (xdisplay));
+      XFlush (xdisplay);
+      gdk_x11_display_error_trap_pop_ignored (gdk_display_get_default ());
+      tileflip->key_code = 0;
+    }
+
+  if (tileflip->key_filter != NULL)
+    gdk_window_remove_filter (NULL, tileflip->key_filter, tileflip);
 
   tileflip_tiler_free (tileflip->tiler);
   tileflip_window_list_free (tileflip->windows);

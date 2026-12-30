@@ -1,0 +1,11 @@
+# LeakSanitizer suppressions for leaks OUTSIDE TileFlip's code, exercised
+# by the E2E verification drivers on the Xvfb bench:
+#
+#  - fontconfig builds one-time caches on first GTK window
+#    (fonts, configs) that it never frees — library behaviour, not ours;
+#  - GLib keeps a one-off closure allocation alive past our exit path.
+#
+# Our own allocations must never appear here: a TileFlip leak fails the
+# sanitize job.
+leak:libfontconfig
+leak:g_closure_invoke
