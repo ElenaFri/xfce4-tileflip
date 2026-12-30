@@ -27,8 +27,9 @@
 
 G_BEGIN_DECLS
 
-/* Shared boundaries are matched within this tolerance, so that rounding
- * or WM quirks do not break adjacency detection. */
+/* Shared boundaries are matched within this tolerance, widened by the
+ * layout spacing: with a gap, the two sides of a boundary are `gap` px
+ * apart and still count as one shared line. */
 #define TILEFLIP_RECONCILE_TOLERANCE_PX 4
 
 /*
@@ -57,6 +58,7 @@ gboolean tileflip_reconcile_adopt (TileflipRect       *rects,
                                    const TileflipRect *area,
                                    gint                min_width,
                                    gint                min_height,
+                                   gint                gap,
                                    gboolean           *out_changed);
 
 /*
@@ -67,6 +69,8 @@ gboolean tileflip_reconcile_adopt (TileflipRect       *rects,
  *   constraints; the result is clamped to the area and to the minimum
  *   sizes of the neighbours sharing a moved edge — the user's edge then
  *   moves less than requested, never more).
+ * @gap: the layout spacing: neighbouring edges are `gap` px apart and
+ *   still follow each other; the spacing itself is preserved.
  * @out_changed: (out, n entries) set to TRUE for every window whose
  *   rectangle changed and that must therefore be re-positioned.
  *
@@ -79,6 +83,7 @@ gboolean tileflip_reconcile_resize (TileflipRect        *rects,
                                     const TileflipRect  *area,
                                     gint                 min_width,
                                     gint                 min_height,
+                                    gint                 gap,
                                     gboolean            *out_changed);
 
 /*
@@ -106,16 +111,19 @@ gboolean tileflip_reconcile_move (TileflipRect        *rects,
  * @out_split_index: (out) index of the window that gives the space.
  * @out_changed: (out, n entries) set for the split window.
  *
+ * @gap keeps the layout spacing between the donor and the newcomer.
+ *
  * Returns: %FALSE when no rectangle can be halved without violating the
- * minimums — the caller then leaves the new window floating.
+ *   minimums — the caller then leaves the new window floating.
  */
 gboolean tileflip_reconcile_add (TileflipRect       *rects,
                                  guint               n,
                                  gint                min_width,
                                  gint                min_height,
+                                 gint                gap,
                                  TileflipRect       *out_new_rect,
                                  guint              *out_split_index,
-                                 gboolean            *out_changed);
+                                 gboolean           *out_changed);
 
 /*
  * Releases the place of a window that left the layout (closed, minimized,
@@ -124,14 +132,19 @@ gboolean tileflip_reconcile_add (TileflipRect       *rects,
  * one above, then right, then below — deterministic.
  *
  * @out_changed: (out, n entries) set for the swallowing neighbour, indexed
- * in the array INCLUDING the removed entry (drop it afterwards).
+ *   in the array INCLUDING the removed entry (drop it afterwards).
+ *
+ * @gap: the layout spacing — the neighbour is found across the gap and the
+ *   swallow covers the gap strip too, keeping the spacing with the
+ *   windows beyond the removed one.
  *
  * Returns: %FALSE when there is no neighbour to swallow (nothing was
- * changed) — the caller still drops the entry if it wants to.
+ *   changed) — the caller still drops the entry if it wants to.
  */
 gboolean tileflip_reconcile_remove (TileflipRect        *rects,
                                     guint                n,
                                     guint                removed,
+                                    gint                 gap,
                                     gboolean            *out_changed);
 
 G_END_DECLS

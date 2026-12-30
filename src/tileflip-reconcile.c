@@ -17,11 +17,16 @@
 
 #include "tileflip-reconcile.h"
 
-/* TRUE when @a and @b are within the boundary-matching tolerance. */
+/*
+ * TRUE when @a and @b are within the boundary-matching tolerance,
+ * widened by the layout spacing: with a gap, the two sides of a shared
+ * boundary line are `gap` px apart and must still be matched as one
+ * line (the gap itself is preserved by every move).
+ */
 static gboolean
-near (gint a, gint b)
+near (gint a, gint b, gint gap)
 {
-  return ABS (a - b) <= TILEFLIP_RECONCILE_TOLERANCE_PX;
+  return ABS (a - b) <= gap + TILEFLIP_RECONCILE_TOLERANCE_PX;
 }
 
 static gboolean
@@ -71,7 +76,8 @@ vertical_line_slack (const TileflipRect *rects,
                      guint               moved,
                      gint                line_x,
                      gint                delta,
-                     gint                min_width)
+                     gint                min_width,
+                     gint                gap)
 {
   gint  best = -1;
   guint i;
@@ -83,9 +89,9 @@ vertical_line_slack (const TileflipRect *rects,
       if (i == moved)
         continue;
 
-      if (delta > 0 && near (rects[i].x, line_x))
+      if (delta > 0 && near (rects[i].x, line_x, gap))
         slack = rects[i].width - min_width;
-      else if (delta < 0 && near (rects[i].x + rects[i].width, line_x))
+      else if (delta < 0 && near (rects[i].x + rects[i].width, line_x, gap))
         slack = rects[i].width - min_width;
 
       if (slack >= 0)
@@ -102,7 +108,8 @@ horizontal_line_slack (const TileflipRect *rects,
                        guint               moved,
                        gint                line_y,
                        gint                delta,
-                       gint                min_height)
+                       gint                min_height,
+                       gint                gap)
 {
   gint  best = -1;
   guint i;
@@ -114,9 +121,9 @@ horizontal_line_slack (const TileflipRect *rects,
       if (i == moved)
         continue;
 
-      if (delta > 0 && near (rects[i].y, line_y))
+      if (delta > 0 && near (rects[i].y, line_y, gap))
         slack = rects[i].height - min_height;
-      else if (delta < 0 && near (rects[i].y + rects[i].height, line_y))
+      else if (delta < 0 && near (rects[i].y + rects[i].height, line_y, gap))
         slack = rects[i].height - min_height;
 
       if (slack >= 0)
@@ -156,6 +163,7 @@ shift_vertical_line (TileflipRect *rects,
                      guint         moved,
                      gint          line_x,
                      gint          delta,
+                     gint          gap,
                      gboolean     *out_changed)
 {
   guint i;
@@ -170,14 +178,14 @@ shift_vertical_line (TileflipRect *rects,
 
       /* Two independent ifs: a window can have its left edge on this
        * line and its right edge on another moved line at the same time. */
-      if (near (rects[i].x, line_x))
+      if (near (rects[i].x, line_x, gap))
         {
           rects[i].x += delta;
           rects[i].width -= delta;
           out_changed[i] = TRUE;
         }
 
-      if (near (rects[i].x + rects[i].width, line_x))
+      if (near (rects[i].x + rects[i].width, line_x, gap))
         {
           rects[i].width += delta;
           out_changed[i] = TRUE;
@@ -192,6 +200,7 @@ shift_horizontal_line (TileflipRect *rects,
                        guint         moved,
                        gint          line_y,
                        gint          delta,
+                       gint          gap,
                        gboolean     *out_changed)
 {
   guint i;
@@ -204,14 +213,14 @@ shift_horizontal_line (TileflipRect *rects,
       if (i == moved)
         continue;
 
-      if (near (rects[i].y, line_y))
+      if (near (rects[i].y, line_y, gap))
         {
           rects[i].y += delta;
           rects[i].height -= delta;
           out_changed[i] = TRUE;
         }
 
-      if (near (rects[i].y + rects[i].height, line_y))
+      if (near (rects[i].y + rects[i].height, line_y, gap))
         {
           rects[i].height += delta;
           out_changed[i] = TRUE;
@@ -227,6 +236,7 @@ tileflip_reconcile_resize (TileflipRect        *rects,
                            const TileflipRect  *area,
                            gint                 min_width,
                            gint                 min_height,
+                           gint                 gap,
                            gboolean            *out_changed)
 {
   TileflipRect  a;
@@ -273,24 +283,24 @@ tileflip_reconcile_resize (TileflipRect        *rects,
    * a window whose size hints clamp its slot used to leave a permanent
    * gap). Interior lines move as a whole, as before.
    */
-  if (!near (a.x, area->x))
-    dl = clamp_shift (dl, vertical_line_slack (rects, n, moved, a.x, dl, min_width));
-  if (!near (a.x + a.width, area->x + area->width))
-    dr = clamp_shift (dr, vertical_line_slack (rects, n, moved, a.x + a.width, dr, min_width));
-  if (!near (a.y, area->y))
-    dt = clamp_shift (dt, horizontal_line_slack (rects, n, moved, a.y, dt, min_height));
-  if (!near (a.y + a.height, area->y + area->height))
-    db = clamp_shift (db, horizontal_line_slack (rects, n, moved, a.y + a.height, db, min_height));
+  if (!near (a.x, area->x, gap))
+    dl = clamp_shift (dl, vertical_line_slack (rects, n, moved, a.x, dl, min_width, gap));
+  if (!near (a.x + a.width, area->x + area->width, gap))
+    dr = clamp_shift (dr, vertical_line_slack (rects, n, moved, a.x + a.width, dr, min_width, gap));
+  if (!near (a.y, area->y, gap))
+    dt = clamp_shift (dt, horizontal_line_slack (rects, n, moved, a.y, dt, min_height, gap));
+  if (!near (a.y + a.height, area->y + area->height, gap))
+    db = clamp_shift (db, horizontal_line_slack (rects, n, moved, a.y + a.height, db, min_height, gap));
 
   /* Move the four boundary lines. */
-  if (!near (a.x, area->x))
-    shift_vertical_line (rects, n, moved, a.x, dl, out_changed);
-  if (!near (a.x + a.width, area->x + area->width))
-    shift_vertical_line (rects, n, moved, a.x + a.width, dr, out_changed);
-  if (!near (a.y, area->y))
-    shift_horizontal_line (rects, n, moved, a.y, dt, out_changed);
-  if (!near (a.y + a.height, area->y + area->height))
-    shift_horizontal_line (rects, n, moved, a.y + a.height, db, out_changed);
+  if (!near (a.x, area->x, gap))
+    shift_vertical_line (rects, n, moved, a.x, dl, gap, out_changed);
+  if (!near (a.x + a.width, area->x + area->width, gap))
+    shift_vertical_line (rects, n, moved, a.x + a.width, dr, gap, out_changed);
+  if (!near (a.y, area->y, gap))
+    shift_horizontal_line (rects, n, moved, a.y, dt, gap, out_changed);
+  if (!near (a.y + a.height, area->y + area->height, gap))
+    shift_horizontal_line (rects, n, moved, a.y + a.height, db, gap, out_changed);
 
   /* The moved window itself: its edges sit on the four moved lines, and it
    * ends up between its old and requested rectangles, which both satisfy
@@ -316,6 +326,7 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
                           const TileflipRect *area,
                           gint                min_width,
                           gint                min_height,
+                          gint                gap,
                           gboolean           *out_changed)
 {
   TileflipRect a;
@@ -348,32 +359,32 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
   dr = (actual->x + actual->width) - (a.x + a.width);
   db = (actual->y + actual->height) - (a.y + a.height);
 
-  if (!near (a.x, area->x))
+  if (!near (a.x, area->x, gap))
     {
       dl = clamp_shift (dl, vertical_line_slack (rects, n, adopted, a.x,
-                                                 dl, min_width));
-      shift_vertical_line (rects, n, adopted, a.x, dl, out_changed);
+                                                 dl, min_width, gap));
+      shift_vertical_line (rects, n, adopted, a.x, dl, gap, out_changed);
     }
 
-  if (!near (a.x + a.width, area->x + area->width))
+  if (!near (a.x + a.width, area->x + area->width, gap))
     {
       dr = clamp_shift (dr, vertical_line_slack (rects, n, adopted,
-                                                 a.x + a.width, dr, min_width));
-      shift_vertical_line (rects, n, adopted, a.x + a.width, dr, out_changed);
+                                                 a.x + a.width, dr, min_width, gap));
+      shift_vertical_line (rects, n, adopted, a.x + a.width, dr, gap, out_changed);
     }
 
-  if (!near (a.y, area->y))
+  if (!near (a.y, area->y, gap))
     {
       dt = clamp_shift (dt, horizontal_line_slack (rects, n, adopted, a.y,
-                                                   dt, min_height));
-      shift_horizontal_line (rects, n, adopted, a.y, dt, out_changed);
+                                                   dt, min_height, gap));
+      shift_horizontal_line (rects, n, adopted, a.y, dt, gap, out_changed);
     }
 
-  if (!near (a.y + a.height, area->y + area->height))
+  if (!near (a.y + a.height, area->y + area->height, gap))
     {
       db = clamp_shift (db, horizontal_line_slack (rects, n, adopted,
-                                                   a.y + a.height, db, min_height));
-      shift_horizontal_line (rects, n, adopted, a.y + a.height, db, out_changed);
+                                                   a.y + a.height, db, min_height, gap));
+      shift_horizontal_line (rects, n, adopted, a.y + a.height, db, gap, out_changed);
     }
 
   /*
@@ -390,8 +401,8 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
    *    keeps that edge in place and only its interior (right/bottom) edge
    *    falls short — already absorbed by the interior shift above.
    */
-  if (near (a.x + a.width, area->x + area->width)
-      && !near (a.x, area->x)
+  if (near (a.x + a.width, area->x + area->width, gap)
+      && !near (a.x, area->x, gap)
       && rects[adopted].x + rects[adopted].width < a.x + a.width)
     {
       gint target = (area->x + area->width) - rects[adopted].width;
@@ -400,13 +411,13 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
       if (target > line)
         {
           shift_vertical_line (rects, n, adopted, line, target - line,
-                               out_changed);
+                               gap, out_changed);
           rects[adopted].x = target;
         }
     }
 
-  if (near (a.y + a.height, area->y + area->height)
-      && !near (a.y, area->y)
+  if (near (a.y + a.height, area->y + area->height, gap)
+      && !near (a.y, area->y, gap)
       && rects[adopted].y + rects[adopted].height < a.y + a.height)
     {
       gint target = (area->y + area->height) - rects[adopted].height;
@@ -415,7 +426,7 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
       if (target > line)
         {
           shift_horizontal_line (rects, n, adopted, line, target - line,
-                                 out_changed);
+                                 gap, out_changed);
           rects[adopted].y = target;
         }
     }
@@ -443,14 +454,15 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
 static gint
 side_shared_length (const TileflipRect *neighbour,
                     const TileflipRect *a,
-                    gint                side)
+                    gint                side,
+                    gint                gap)
 {
   const gint tol = TILEFLIP_RECONCILE_TOLERANCE_PX;
 
   switch (side)
     {
-    case 0: /* left neighbour: right edge on a's left edge */
-      if (near (neighbour->x + neighbour->width, a->x)
+    case 0: /* left neighbour: right edge on a's left edge (gap apart) */
+      if (near (neighbour->x + neighbour->width, a->x, gap)
           && overlaps_vertically (a, neighbour)
           && neighbour->y >= a->y - tol
           && neighbour->y + neighbour->height <= a->y + a->height + tol)
@@ -458,8 +470,8 @@ side_shared_length (const TileflipRect *neighbour,
                - MAX (a->y, neighbour->y);
       break;
 
-    case 1: /* right neighbour: left edge on a's right edge */
-      if (near (neighbour->x, a->x + a->width)
+    case 1: /* right neighbour: left edge on a's right edge (gap apart) */
+      if (near (neighbour->x, a->x + a->width, gap)
           && overlaps_vertically (a, neighbour)
           && neighbour->y >= a->y - tol
           && neighbour->y + neighbour->height <= a->y + a->height + tol)
@@ -467,8 +479,8 @@ side_shared_length (const TileflipRect *neighbour,
                - MAX (a->y, neighbour->y);
       break;
 
-    case 2: /* neighbour above: bottom edge on a's top edge */
-      if (near (neighbour->y + neighbour->height, a->y)
+    case 2: /* neighbour above: bottom edge on a's top edge (gap apart) */
+      if (near (neighbour->y + neighbour->height, a->y, gap)
           && overlaps_horizontally (a, neighbour)
           && neighbour->x >= a->x - tol
           && neighbour->x + neighbour->width <= a->x + a->width + tol)
@@ -476,8 +488,8 @@ side_shared_length (const TileflipRect *neighbour,
                - MAX (a->x, neighbour->x);
       break;
 
-    default: /* 3: neighbour below: top edge on a's bottom edge */
-      if (near (neighbour->y, a->y + a->height)
+    default: /* 3: neighbour below: top edge on a's bottom edge (gap apart) */
+      if (near (neighbour->y, a->y + a->height, gap)
           && overlaps_horizontally (a, neighbour)
           && neighbour->x >= a->x - tol
           && neighbour->x + neighbour->width <= a->x + a->width + tol)
@@ -498,7 +510,8 @@ shared_boundary_length (const TileflipRect *rects,
                          guint               n,
                          guint               moved,
                          const TileflipRect *a,
-                         gint                side)
+                         gint                side,
+                         gint                gap)
 {
   gint  total = 0;
   guint i;
@@ -506,7 +519,7 @@ shared_boundary_length (const TileflipRect *rects,
   for (i = 0; i < n; i++)
     {
       if (i != moved)
-        total += side_shared_length (&rects[i], a, side);
+        total += side_shared_length (&rects[i], a, side, gap);
     }
 
   return total;
@@ -517,6 +530,7 @@ tileflip_reconcile_add (TileflipRect       *rects,
                         guint               n,
                         gint                min_width,
                         gint                min_height,
+                        gint                gap,
                         TileflipRect       *out_new_rect,
                         guint              *out_split_index,
                         gboolean            *out_changed)
@@ -547,27 +561,28 @@ tileflip_reconcile_add (TileflipRect       *rects,
         }
     }
 
-  /* Split along the long axis, when the minimums allow it. */
+  /* Split along the long axis, when the minimums allow it. The layout
+   * spacing is kept between the donor and the newcomer. */
   if (rects[largest].width >= rects[largest].height
-      && rects[largest].width >= 2 * min_width)
+      && rects[largest].width >= 2 * min_width + gap)
     {
       gint half = rects[largest].width / 2;
 
-      out_new_rect->x = rects[largest].x + half;
+      out_new_rect->x = rects[largest].x + half + gap / 2;
       out_new_rect->y = rects[largest].y;
-      out_new_rect->width = rects[largest].width - half;
+      out_new_rect->width = rects[largest].width - half - gap / 2;
       out_new_rect->height = rects[largest].height;
-      rects[largest].width = half;
+      rects[largest].width = half - gap / 2;
     }
-  else if (rects[largest].height >= 2 * min_height)
+  else if (rects[largest].height >= 2 * min_height + gap)
     {
       gint half = rects[largest].height / 2;
 
       out_new_rect->x = rects[largest].x;
-      out_new_rect->y = rects[largest].y + half;
+      out_new_rect->y = rects[largest].y + half + gap / 2;
       out_new_rect->width = rects[largest].width;
-      out_new_rect->height = rects[largest].height - half;
-      rects[largest].height = half;
+      out_new_rect->height = rects[largest].height - half - gap / 2;
+      rects[largest].height = half - gap / 2;
     }
   else
     return FALSE;
@@ -582,6 +597,7 @@ gboolean
 tileflip_reconcile_remove (TileflipRect        *rects,
                            guint                n,
                            guint                removed,
+                           gint                 gap,
                            gboolean            *out_changed)
 {
   gint best_side = -1;
@@ -602,7 +618,8 @@ tileflip_reconcile_remove (TileflipRect        *rects,
    * Exact ties go to the left, then above, then right, then below. */
   for (side = 0; side < 4; side++)
     {
-      gint len = shared_boundary_length (rects, n, removed, &rects[removed], side);
+      gint len = shared_boundary_length (rects, n, removed, &rects[removed],
+                                         side, gap);
 
       if (len > best_len)
         {
@@ -622,30 +639,30 @@ tileflip_reconcile_remove (TileflipRect        *rects,
         continue;
 
       /* Only qualifying neighbours extend, each over its own stretch. */
-      if (side_shared_length (&rects[i], a, best_side) <= 0)
+      if (side_shared_length (&rects[i], a, best_side, gap) <= 0)
         continue;
 
       switch (best_side)
         {
-        case 0: /* left neighbour extends right */
-          rects[i].width += a->width;
+        case 0: /* left neighbour extends right, over the gap and the rect */
+          rects[i].width += a->width + gap;
           out_changed[i] = TRUE;
           break;
 
-        case 1: /* right neighbour extends left */
+        case 1: /* right neighbour extends left, over the gap and the rect */
           rects[i].x = a->x;
-          rects[i].width += a->width;
+          rects[i].width += a->width + gap;
           out_changed[i] = TRUE;
           break;
 
-        case 2: /* neighbour above extends down */
-          rects[i].height += a->height;
+        case 2: /* neighbour above extends down, over the gap and the rect */
+          rects[i].height += a->height + gap;
           out_changed[i] = TRUE;
           break;
 
-        default: /* 3: neighbour below extends up */
+        default: /* 3: neighbour below extends up, over the gap and the rect */
           rects[i].y = a->y;
-          rects[i].height += a->height;
+          rects[i].height += a->height + gap;
           out_changed[i] = TRUE;
           break;
         }

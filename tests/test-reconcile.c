@@ -82,7 +82,7 @@ test_resize_grow_right (void)
   user.width += 100;
 
   g_assert_true (tileflip_reconcile_resize (rects, 4, 0, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 4, &THE_AREA);
 
   /* The user's window grew by the requested amount... */
@@ -100,6 +100,56 @@ test_resize_grow_right (void)
   g_assert_true (changed[1]);
   g_assert_true (changed[2]);
   g_assert_true (changed[3]);
+}
+
+/*
+ * Resizing through a spacing: with a gap, the two sides of a shared
+ * boundary are `gap` px apart and still count as ONE line. The neighbour
+ * follows the dragged edge and the spacing itself is preserved.
+ */
+static void
+test_resize_through_gap (void)
+{
+  TileflipRect rects[2];
+  TileflipRect user;
+  gboolean changed[2] = { FALSE };
+  const gint gap = 24;
+
+  /* Two gapped windows: each inset gap/2 from its slot and from the area. */
+  rects[0] = (TileflipRect) { .x = AREA_X + gap / 2, .y = AREA_Y + gap / 2,
+                             .width = AREA_W / 2 - gap,
+                             .height = AREA_H - gap };
+  rects[1] = (TileflipRect) { .x = AREA_X + AREA_W / 2 + gap / 2,
+                             .y = AREA_Y + gap / 2,
+                             .width = AREA_W - AREA_W / 2 - gap,
+                             .height = AREA_H - gap };
+
+  /* The user drags the left window's right edge 100 px into the gap. */
+  user = rects[0];
+  user.width += 100;
+
+  g_assert_true (tileflip_reconcile_resize (rects, 2, 0, &user, &THE_AREA,
+                                            MIN_W, MIN_H, gap, changed));
+
+  /* The dragged window grew by the requested amount. */
+  g_assert_cmpint (rects[0].width, ==, AREA_W / 2 - gap + 100);
+
+  /* The neighbour followed through the gap... */
+  g_assert_cmpint (rects[1].x, ==, rects[0].x + rects[0].width + gap);
+  g_assert_cmpint (rects[1].width, ==, AREA_W - AREA_W / 2 - gap - 100);
+
+  /* ...the spacing is exactly preserved between the two... */
+  g_assert_cmpint (rects[1].x - (rects[0].x + rects[0].width), ==, gap);
+  /* ...and with the area edges. */
+  g_assert_cmpint (rects[0].x - AREA_X, ==, gap / 2);
+  g_assert_cmpint (AREA_X + AREA_W - (rects[1].x + rects[1].width), ==, gap / 2);
+
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+  g_assert_true (tileflip_rect_contains (&THE_AREA, &rects[0]));
+  g_assert_true (tileflip_rect_contains (&THE_AREA, &rects[1]));
+
+  g_assert_true (changed[0]);
+  g_assert_true (changed[1]);
 }
 
 /*
@@ -121,7 +171,7 @@ test_resize_clamped_by_neighbour_minimum (void)
   user.width += 9999;
 
   g_assert_true (tileflip_reconcile_resize (rects, 2, 0, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 2, &THE_AREA);
 
   g_assert_cmpint (rects[0].width, ==, 936 + 536);
@@ -145,7 +195,7 @@ test_resize_clamped_to_area (void)
   user.height += 500;    /* bottom edge way out of the area */
 
   g_assert_true (tileflip_reconcile_resize (rects, 2, 0, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 2, &THE_AREA);
 
   g_assert_cmpint (rects[0].x, ==, AREA_X);
@@ -175,7 +225,7 @@ test_resize_constrained_keeps_neighbour_attached (void)
   user.height = 300;
 
   g_assert_true (tileflip_reconcile_resize (rects, 2, 0, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
 
   /* The constrained window keeps exactly what the window manager gave. */
   g_assert_cmpint (rects[0].width, ==, 400);
@@ -221,7 +271,7 @@ test_adopt_constrained_reanchors_right (void)
   actual.width -= 9;
   actual.height -= 15;
 
-  g_assert_true (tileflip_reconcile_adopt (rects, 2, 1, &actual, &THE_AREA, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 1, &actual, &THE_AREA, MIN_W, MIN_H, 0,
                                            changed));
 
   /* The constrained window keeps the size the WM gave it... */
@@ -263,7 +313,7 @@ test_adopt_constrained_reanchors_bottom (void)
   actual = rects[1];
   actual.height -= 15;
 
-  g_assert_true (tileflip_reconcile_adopt (rects, 2, 1, &actual, &THE_AREA, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 1, &actual, &THE_AREA, MIN_W, MIN_H, 0,
                                            changed));
 
   g_assert_cmpint (rects[1].height, ==, actual.height);
@@ -294,7 +344,7 @@ test_adopt_left_window_neighbour_grows (void)
   actual = rects[0];
   actual.width -= 20;
 
-  g_assert_true (tileflip_reconcile_adopt (rects, 2, 0, &actual, &THE_AREA, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 0, &actual, &THE_AREA, MIN_W, MIN_H, 0,
                                            changed));
 
   /* The constrained window keeps its size, still anchored left. */
@@ -330,7 +380,7 @@ test_adopt_top_window_neighbour_grows (void)
   actual = rects[0];
   actual.height -= 18;
 
-  g_assert_true (tileflip_reconcile_adopt (rects, 2, 0, &actual, &THE_AREA, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 0, &actual, &THE_AREA, MIN_W, MIN_H, 0,
                                            changed));
 
   g_assert_cmpint (rects[0].y, ==, AREA_Y);
@@ -359,7 +409,7 @@ test_adopt_full_width_keeps_reality (void)
   actual = rects[0];
   actual.height -= 15;
 
-  g_assert_true (tileflip_reconcile_adopt (rects, 1, 0, &actual, &THE_AREA, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_adopt (rects, 1, 0, &actual, &THE_AREA, MIN_W, MIN_H, 0,
                                            changed));
 
   g_assert_cmpint (rects[0].height, ==, AREA_H - 15);
@@ -381,7 +431,7 @@ test_resize_shrink_gives_space_to_neighbour (void)
   user.width -= 200;
 
   g_assert_true (tileflip_reconcile_resize (rects, 2, 0, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 2, &THE_AREA);
 
   g_assert_cmpint (rects[0].width, ==, 936 - 200);
@@ -408,7 +458,7 @@ test_resize_corner_drag (void)
   user.height += 60;
 
   g_assert_true (tileflip_reconcile_resize (rects, 4, 0, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 4, &THE_AREA);
 
   g_assert_cmpint (rects[0].width, ==, 1872 / 2 + 80);
@@ -449,7 +499,7 @@ test_resize_line_moves_whole_boundary (void)
   user.x += 40;
 
   g_assert_true (tileflip_reconcile_resize (rects, 4, 1, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 4, &THE_AREA);
 
   /* The whole vertical boundary moved right by 40. */
@@ -479,7 +529,7 @@ test_resize_grow_left_shrinks_neighbours (void)
   user.width += 200;
 
   g_assert_true (tileflip_reconcile_resize (rects, 4, 1, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 4, &THE_AREA);
 
   /* The left column shrank, the right one grew. */
@@ -509,7 +559,7 @@ test_resize_grow_up_shrinks_neighbours (void)
   user.height += 150;
 
   g_assert_true (tileflip_reconcile_resize (rects, 4, 2, &user, &THE_AREA,
-                                            MIN_W, MIN_H, changed));
+                                            MIN_W, MIN_H, 0, changed));
   assert_tiling (rects, 4, &THE_AREA);
 
   /* The top row shrank, the bottom one grew. */
@@ -545,7 +595,7 @@ test_resize_edge_shared_by_two_windows (void)
     user.width += 50;
 
     g_assert_true (tileflip_reconcile_resize (rects, 3, 0, &user, &THE_AREA,
-                                              MIN_W, MIN_H, changed));
+                                              MIN_W, MIN_H, 0, changed));
     assert_tiling (rects, 3, &THE_AREA);
 
     g_assert_cmpint (rects[1].x, ==, rects[0].x + rects[0].width);
@@ -624,7 +674,7 @@ test_no_change_is_noop (void)
   rects_before[1] = rects[1];
 
   g_assert_false (tileflip_reconcile_resize (rects, 2, 0, &rects[0], &THE_AREA,
-                                              MIN_W, MIN_H, changed));
+                                              MIN_W, MIN_H, 0, changed));
   g_assert_false (tileflip_reconcile_move (rects, 2, 0, &rects[0], changed));
 
   g_assert_cmpint (rects[0].x, ==, rects_before[0].x);
@@ -645,7 +695,7 @@ test_add_splits_largest (void)
   /* 3-window layout: 936x1170 large area + two stacked 936x585. */
   g_assert_true (tileflip_layout_compute (&THE_AREA, 3, MIN_W, MIN_H, rects, NULL));
 
-  g_assert_true (tileflip_reconcile_add (rects, 3, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_add (rects, 3, MIN_W, MIN_H, 0,
                                           &new_rect, &split_index, changed));
 
   /* The largest area (index 0, 936x1170) is the one split — along its long
@@ -682,7 +732,7 @@ test_add_tie_splits_lowest_index (void)
 
   g_assert_true (tileflip_layout_compute (&THE_AREA, 2, MIN_W, MIN_H, rects, NULL));
 
-  g_assert_true (tileflip_reconcile_add (rects, 2, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_add (rects, 2, MIN_W, MIN_H, 0,
                                           &new_rect, &split_index, changed));
   g_assert_cmpuint (split_index, ==, 0);
 }
@@ -701,8 +751,71 @@ test_add_infeasible (void)
    * neither window can be halved without violating the 400x300 minimum. */
   g_assert_true (tileflip_layout_compute (&tiny, 2, 400, 300, halves, NULL));
 
-  g_assert_false (tileflip_reconcile_add (halves, 2, 400, 300,
+  g_assert_false (tileflip_reconcile_add (halves, 2, 400, 300, 0,
                                            &new_rect, &split_index, changed));
+}
+
+/*
+ * A window leaving the layout is swallowed by the neighbour sharing the
+ * longest boundary with it — found ACROSS the spacing, and the swallow
+ * covers the gap strip too so the spacing with the windows beyond is
+ * preserved.
+ */
+static void
+test_remove_through_gap (void)
+{
+  TileflipRect rects[2];
+  gboolean changed[2] = { FALSE };
+  const gint gap = 24;
+
+  rects[0] = (TileflipRect) { .x = AREA_X + gap / 2, .y = AREA_Y + gap / 2,
+                             .width = AREA_W / 2 - gap,
+                             .height = AREA_H - gap };
+  rects[1] = (TileflipRect) { .x = AREA_X + AREA_W / 2 + gap / 2,
+                             .y = AREA_Y + gap / 2,
+                             .width = AREA_W - AREA_W / 2 - gap,
+                             .height = AREA_H - gap };
+
+  g_assert_true (tileflip_reconcile_remove (rects, 2, 1, gap, changed));
+
+  /* The left window swallowed the removed one AND the gap strip, ending
+   * exactly at the removed window's far edge. */
+  g_assert_cmpint (rects[0].width, ==,
+                   (AREA_W / 2 - gap) + gap + (AREA_W - AREA_W / 2 - gap));
+  g_assert_cmpint (rects[0].x + rects[0].width,
+                   ==, AREA_X + AREA_W - gap / 2);
+  g_assert_true (changed[0]);
+}
+
+/*
+ * A newcomer is integrated with the layout spacing kept between it and
+ * the window that gives the space.
+ */
+static void
+test_add_keeps_gap_with_donor (void)
+{
+  TileflipRect rects[1];
+  TileflipRect new_rect;
+  guint        split_index = G_MAXUINT;
+  gboolean     changed[1] = { FALSE };
+  const gint   gap = 24;
+
+  rects[0] = (TileflipRect) { .x = AREA_X, .y = AREA_Y,
+                             .width = AREA_W, .height = AREA_H / 2 };
+
+  g_assert_true (tileflip_reconcile_add (rects, 1, MIN_W, MIN_H, gap,
+                                         &new_rect, &split_index, changed));
+
+  /* A vertical split (the window is wider than tall): the donor keeps the
+   * left half minus half the spacing, the newcomer takes the right half
+   * minus half the spacing — gap between them. */
+  g_assert_cmpint (rects[0].width, ==, AREA_W / 2 - gap / 2);
+  g_assert_cmpint (new_rect.x, ==, AREA_X + AREA_W / 2 + gap / 2);
+  g_assert_cmpint (new_rect.width, ==, AREA_W - AREA_W / 2 - gap / 2);
+  g_assert_cmpint (new_rect.x - (rects[0].x + rects[0].width), ==, gap);
+
+  g_assert_cmpuint (split_index, ==, 0);
+  g_assert_true (changed[0]);
 }
 
 /*
@@ -723,7 +836,7 @@ test_remove_neighbour_swallows (void)
   /* Remove the top-left window: its right neighbour shares a 585 px
    * boundary, its bottom neighbour a 936 px one — the bottom one, sharing
    * the longer boundary, swallows the freed space. */
-  g_assert_true (tileflip_reconcile_remove (rects, 4, 0, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 4, 0, 0, changed));
 
   g_assert_cmpint (rects[2].y, ==, before.y); /* swallowed, grew up */
   g_assert_cmpint (rects[2].height, ==, AREA_H);
@@ -753,7 +866,7 @@ test_remove_longest_boundary_wins (void)
    * neighbour shares the longer boundary. */
   g_assert_true (tileflip_layout_compute (&THE_AREA, 3, MIN_W, MIN_H, rects, NULL));
 
-  g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
 
   /* The bottom-right window swallowed it, growing up. */
   g_assert_cmpint (rects[2].y, ==, AREA_Y);
@@ -775,7 +888,7 @@ test_remove_single_window (void)
 
   rects[0] = THE_AREA;
 
-  g_assert_false (tileflip_reconcile_remove (rects, 1, 0, changed));
+  g_assert_false (tileflip_reconcile_remove (rects, 1, 0, 0, changed));
   g_assert_false (changed[0]);
 }
 
@@ -794,7 +907,7 @@ test_remove_multi_neighbour_side (void)
   g_assert_true (tileflip_layout_compute (&THE_AREA, 3, MIN_W, MIN_H, rects, NULL));
 
   /* Remove the large left area (index 0). */
-  g_assert_true (tileflip_reconcile_remove (rects, 3, 0, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 3, 0, 0, changed));
 
   /* Both stacked windows on the right extended to the left edge... */
   g_assert_cmpint (rects[1].x, ==, AREA_X);
@@ -835,7 +948,7 @@ test_remove_wider_neighbour_does_not_swallow (void)
 
   /* Remove A: C shares 936 px below but is wider than A — disqualified;
    * B shares 585 px on the left and swallows. */
-  g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
 
   g_assert_cmpint (rects[0].width, ==, AREA_W);  /* B extended over A */
   g_assert_cmpint (rects[0].height, ==, 585);
@@ -868,7 +981,7 @@ test_remove_neighbour_above_swallows (void)
   rects[1] = (TileflipRect) { .x = AREA_X, .y = AREA_Y + 585, .width = AREA_W, .height = 585 };
 
   /* Remove the bottom one. */
-  g_assert_true (tileflip_reconcile_remove (rects, 2, 1, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 2, 1, 0, changed));
 
   /* The one above extended down over the full column. */
   g_assert_cmpint (rects[0].x, ==, AREA_X);
@@ -893,7 +1006,7 @@ test_add_splits_wide_window_vertically (void)
   /* A single wide window: 1872x585. */
   rects[0] = (TileflipRect) { .x = AREA_X, .y = AREA_Y, .width = AREA_W, .height = 585 };
 
-  g_assert_true (tileflip_reconcile_add (rects, 1, MIN_W, MIN_H,
+  g_assert_true (tileflip_reconcile_add (rects, 1, MIN_W, MIN_H, 0,
                                           &new_rect, &split_index, changed));
 
   g_assert_cmpuint (split_index, ==, 0);
@@ -930,27 +1043,27 @@ test_add_contract_guards (void)
 
   /* The guards abort with a critical message on invalid arguments. */
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_add*assertion 'rects != NULL' failed");
-  tileflip_reconcile_add (NULL, 2, MIN_W, MIN_H,
+  tileflip_reconcile_add (NULL, 2, MIN_W, MIN_H, 0,
                           &new_rect, &split_index, changed);
   g_test_assert_expected_messages ();
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_add*assertion 'n == 0 || out_new_rect != NULL' failed");
-  tileflip_reconcile_add (rects, 2, MIN_W, MIN_H,
+  tileflip_reconcile_add (rects, 2, MIN_W, MIN_H, 0,
                           NULL, &split_index, changed);
   g_test_assert_expected_messages ();
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_add*assertion 'n == 0 || out_split_index != NULL' failed");
-  tileflip_reconcile_add (rects, 2, MIN_W, MIN_H,
+  tileflip_reconcile_add (rects, 2, MIN_W, MIN_H, 0,
                           &new_rect, NULL, changed);
   g_test_assert_expected_messages ();
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_add*assertion 'n == 0 || out_changed != NULL' failed");
-  tileflip_reconcile_add (rects, 2, MIN_W, MIN_H,
+  tileflip_reconcile_add (rects, 2, MIN_W, MIN_H, 0,
                           &new_rect, &split_index, NULL);
   g_test_assert_expected_messages ();
 
   /* An empty layout has nothing to split either. */
-  g_assert_false (tileflip_reconcile_add (rects, 0, MIN_W, MIN_H,
+  g_assert_false (tileflip_reconcile_add (rects, 0, MIN_W, MIN_H, 0,
                                           &new_rect, &split_index, changed));
 }
 
@@ -964,15 +1077,15 @@ test_remove_contract_guards (void)
   rects[1] = THE_AREA;
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_remove*assertion 'rects != NULL' failed");
-  tileflip_reconcile_remove (NULL, 2, 0, changed);
+  tileflip_reconcile_remove (NULL, 2, 0, 0, changed);
   g_test_assert_expected_messages ();
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_remove*assertion 'n == 0 || removed < n' failed");
-  tileflip_reconcile_remove (rects, 2, 5, changed);
+  tileflip_reconcile_remove (rects, 2, 5, 0, changed);
   g_test_assert_expected_messages ();
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL, "*tileflip_reconcile_remove*assertion 'n == 0 || out_changed != NULL' failed");
-  tileflip_reconcile_remove (rects, 2, 0, NULL);
+  tileflip_reconcile_remove (rects, 2, 0, 0, NULL);
   g_test_assert_expected_messages ();
 }
 
@@ -990,7 +1103,7 @@ test_remove_left_neighbour_not_contained (void)
   rects[1] = (TileflipRect) { .x = 960, .y = 300, .width = 480, .height = 300 }; /* removed */
   rects[2] = (TileflipRect) { .x = 1440, .y = 300, .width = 480, .height = 300 };
 
-  g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
 
   /* The right neighbour swallowed; the uncontained left one did not. */
   g_assert_cmpint (rects[2].x, ==, 960);
@@ -1016,7 +1129,7 @@ test_remove_right_neighbour_not_contained (void)
     rects[1] = (TileflipRect) { .x = 480, .y = 300, .width = 480, .height = 300 }; /* removed */
     rects[2] = (TileflipRect) { .x = 960, .y = 0,   .width = 480, .height = 1200 };
 
-    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
 
     /* The left neighbour swallowed. */
     g_assert_cmpint (rects[0].width, ==, 960);
@@ -1034,7 +1147,7 @@ test_remove_right_neighbour_not_contained (void)
     rects[1] = (TileflipRect) { .x = 480, .y = 300, .width = 480, .height = 300 }; /* removed */
     rects[2] = (TileflipRect) { .x = 960, .y = 0,   .width = 480, .height = 1200 };
 
-    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
     g_assert_cmpint (rects[0].width, ==, 960);
     g_assert_true (changed[0]);
   }
@@ -1056,7 +1169,7 @@ test_remove_above_neighbour_not_contained (void)
     rects[1] = (TileflipRect) { .x = 300, .y = 600, .width = 600, .height = 300 }; /* removed */
     rects[2] = (TileflipRect) { .x = 300, .y = 900, .width = 600, .height = 300 };
 
-    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
 
     /* The neighbour below swallowed; the uncontained above one did not. */
     g_assert_cmpint (rects[2].y, ==, 600);
@@ -1075,7 +1188,7 @@ test_remove_above_neighbour_not_contained (void)
     rects[1] = (TileflipRect) { .x = 300, .y = 600, .width = 600, .height = 300 }; /* removed */
     rects[2] = (TileflipRect) { .x = 300, .y = 900, .width = 600, .height = 300 };
 
-    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, changed));
+    g_assert_true (tileflip_reconcile_remove (rects, 3, 1, 0, changed));
     g_assert_cmpint (rects[2].y, ==, 600);
     g_assert_true (changed[2]);
     g_assert_false (changed[0]);
@@ -1093,7 +1206,7 @@ test_remove_below_neighbour_overhanging (void)
   rects[1] = (TileflipRect) { .x = 600, .y = 300, .width = 900, .height = 300 };
   rects[2] = (TileflipRect) { .x = 900, .y = 0,   .width = 300, .height = 300 };
 
-  g_assert_true (tileflip_reconcile_remove (rects, 3, 0, changed));
+  g_assert_true (tileflip_reconcile_remove (rects, 3, 0, 0, changed));
 
   /* The right neighbour swallowed; the overhanging below one did not. */
   g_assert_cmpint (rects[2].x, ==, 300);
@@ -1119,7 +1232,7 @@ test_add_horizontal_fallback (void)
    * (700 < 800) — the horizontal split applies (600 >= 600). */
   rects[0] = (TileflipRect) { .x = 0, .y = 0, .width = 700, .height = 600 };
 
-  g_assert_true (tileflip_reconcile_add (rects, 1, 400, 300,
+  g_assert_true (tileflip_reconcile_add (rects, 1, 400, 300, 0,
                                           &new_rect, &split_index, changed));
 
   /* Stacked halves. */
@@ -1143,7 +1256,7 @@ test_remove_without_neighbour (void)
   rects[0] = (TileflipRect) { .x = 0,    .y = 0, .width = 500, .height = 300 };
   rects[1] = (TileflipRect) { .x = 1000, .y = 0, .width = 500, .height = 300 };
 
-  g_assert_false (tileflip_reconcile_remove (rects, 2, 0, changed));
+  g_assert_false (tileflip_reconcile_remove (rects, 2, 0, 0, changed));
 
   /* Nothing changed. */
   g_assert_cmpint (rects[0].width, ==, 500);
@@ -1161,6 +1274,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/reconcile/resize-clamped-to-area", test_resize_clamped_to_area);
   g_test_add_func ("/tileflip/reconcile/resize-shrink-gives-space", test_resize_shrink_gives_space_to_neighbour);
   g_test_add_func ("/tileflip/reconcile/resize-constrained-keeps-neighbour-attached", test_resize_constrained_keeps_neighbour_attached);
+  g_test_add_func ("/tileflip/reconcile/resize-through-gap", test_resize_through_gap);
   g_test_add_func ("/tileflip/reconcile/adopt-reanchors-right", test_adopt_constrained_reanchors_right);
   g_test_add_func ("/tileflip/reconcile/adopt-reanchors-bottom", test_adopt_constrained_reanchors_bottom);
   g_test_add_func ("/tileflip/reconcile/adopt-left-window-neighbour-grows", test_adopt_left_window_neighbour_grows);
@@ -1178,6 +1292,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/reconcile/add-tie-lowest-index", test_add_tie_splits_lowest_index);
   g_test_add_func ("/tileflip/reconcile/add-infeasible", test_add_infeasible);
   g_test_add_func ("/tileflip/reconcile/remove-neighbour-swallows", test_remove_neighbour_swallows);
+  g_test_add_func ("/tileflip/reconcile/remove-through-gap", test_remove_through_gap);
+  g_test_add_func ("/tileflip/reconcile/add-keeps-gap-with-donor", test_add_keeps_gap_with_donor);
   g_test_add_func ("/tileflip/reconcile/remove-longest-boundary-wins", test_remove_longest_boundary_wins);
   g_test_add_func ("/tileflip/reconcile/remove-single-window", test_remove_single_window);
   g_test_add_func ("/tileflip/reconcile/remove-multi-neighbour-side", test_remove_multi_neighbour_side);

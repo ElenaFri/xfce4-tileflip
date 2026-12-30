@@ -200,6 +200,24 @@ tileflip_layout_shot = executable(
   install: false,
 )
 
+# Verification driver for the "Spacing (px)" setting: the space between
+# the windows must match the setting, even through the remembered layout.
+tileflip_gap_demo = executable(
+  'tileflip-gap-demo',
+  'tileflip-gap-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Reproduction driver: resizing with a spacing set — the neighbour must
+# follow the dragged edge through the gap.
+tileflip_gapresize_demo = executable(
+  'tileflip-gapresize-demo',
+  'tileflip-gapresize-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
 tileflip_key = executable(
   'tileflip-key',
   'tileflip-key.c',

@@ -76,10 +76,12 @@ struct _TileflipWorkspaceState
   gboolean                tiled;     /* tiling active on this workspace */
   TileflipLayoutStrategy  strategy;  /* arrangement type captured for THIS
                                         workspace at tile time */
-  TileflipOrientation     orientation; /* direction captured likewise, so a
-                                        later relayout keeps this workspace's
-                                        own arrangement even when another
-                                        workspace is tiled differently */
+  TileflipOrientation     orientation; /* direction captured likewise */
+  gint                    gap;       /* spacing captured likewise: a change
+                                        must invalidate the remembered
+                                        layout, or the setting would not
+                                        apply on re-activation */
+  gint                    margin;    /* outer margin, same treatment */
 };
 
 struct _TileflipTiler
@@ -703,7 +705,7 @@ remove_placed_window (TileflipTiler *tiler,
   for (i = 0; i < n; i++)
     rects[i] = g_array_index (tiler->current->placed, PlacedWindow, i).rect;
 
-  if (tileflip_reconcile_remove (rects, n, index, changed))
+  if (tileflip_reconcile_remove (rects, n, index, tiler->config->gap, changed))
     {
       for (i = 0; i < n; i++)
         {
@@ -772,6 +774,7 @@ add_window (TileflipTiler *tiler,
         rects[i] = g_array_index (tiler->current->placed, PlacedWindow, i).rect;
 
       if (!tileflip_reconcile_add (rects, n, tiler->min_width, tiler->min_height,
+                                   tiler->config->gap,
                                    &new_rect, &split_index, changed))
         {
           /* No space to spare: the newcomer stays floating. */
@@ -1220,7 +1223,8 @@ reconcile_now (TileflipTiler *tiler)
                * goes to the interior where the neighbours absorb it. */
               layout_changed |= tileflip_reconcile_adopt (
                   rects, n, i, &actual[i], &tiler->workarea,
-                  tiler->min_width, tiler->min_height, changed);
+                  tiler->min_width, tiler->min_height, tiler->config->gap,
+                  changed);
               continue;
             }
 
@@ -1256,7 +1260,8 @@ reconcile_now (TileflipTiler *tiler)
 
           layout_changed |= tileflip_reconcile_adopt (
               rects, n, i, &actual[i], &tiler->workarea,
-              tiler->min_width, tiler->min_height, changed);
+              tiler->min_width, tiler->min_height, tiler->config->gap,
+              changed);
         }
 
       if (layout_changed)
@@ -1281,7 +1286,7 @@ reconcile_now (TileflipTiler *tiler)
 
       layout_changed = tileflip_reconcile_adopt (
           rects, n, moved, &actual[moved], &tiler->workarea,
-          tiler->min_width, tiler->min_height, changed);
+          tiler->min_width, tiler->min_height, tiler->config->gap, changed);
 
       if (layout_changed)
         goto apply;
@@ -1308,6 +1313,7 @@ reconcile_now (TileflipTiler *tiler)
                                                    &tiler->workarea,
                                                    tiler->min_width,
                                                    tiler->min_height,
+                                                   tiler->config->gap,
                                                    changed);
     }
   else
@@ -1445,6 +1451,8 @@ workspace_state_get (TileflipTiler *tiler,
       state->tiled = FALSE;
       state->strategy = tiler->config->strategy;
       state->orientation = tiler->config->orientation;
+      state->gap = tiler->config->gap;
+      state->margin = tiler->config->margin;
 
       g_hash_table_insert (tiler->workspaces,
                            GINT_TO_POINTER (number), state);
@@ -1543,17 +1551,22 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
    * Capture the arrangement for THIS workspace: a later relayout (and the
    * fresh layout below) uses the workspace's own orientation, not whatever
    * another workspace was last tiled with. When the user changed the
-   * arrangement since this workspace was last tiled, the remembered layout
-   * belongs to the old orientation: discard it so the new one takes
-   * effect (an explicit arrangement change outranks the layout memory).
+   * arrangement — or the spacing, which changes every rectangle — since
+   * this workspace was last tiled, the remembered layout belongs to the
+   * old settings: discard it so the new ones take effect (an explicit
+   * setting change outranks the layout memory).
    */
   if (tiler->current->placed->len > 0
       && (tiler->current->strategy != tiler->config->strategy
-          || tiler->current->orientation != tiler->config->orientation))
+          || tiler->current->orientation != tiler->config->orientation
+          || tiler->current->gap != tiler->config->gap
+          || tiler->current->margin != tiler->config->margin))
     g_array_set_size (tiler->current->placed, 0);
 
   tiler->current->strategy = tiler->config->strategy;
   tiler->current->orientation = tiler->config->orientation;
+  tiler->current->gap = tiler->config->gap;
+  tiler->current->margin = tiler->config->margin;
 
   /*
    * The remembered layout is only reused when it still covers every window
