@@ -192,6 +192,14 @@ tileflip_xclick = executable(
   install: false,
 )
 
+# Screenshot generator for the README (spawns probes, tiles, captures).
+tileflip_layout_shot = executable(
+  'tileflip-layout-shot',
+  'tileflip-layout-shot.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
 tileflip_key = executable(
   'tileflip-key',
   'tileflip-key.c',
