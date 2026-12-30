@@ -67,6 +67,16 @@ tileflip_prefs_dep = declare_dependency(
   dependencies: [tileflip_core_dep, xfconf_dep],
 )
 
+# The GTK preferences dialog: compiled into the panel plugin; the static
+# copy below builds the exact same dialog code for the persistence probe.
+tileflip_dialog_lib = static_library(
+  'tileflip-dialog',
+  'tileflip-dialog.c',
+  dependencies: [gtk_dep, libxfce4panel_dep, xfconf_dep, tileflip_core_dep],
+  pic: true,
+  install: false,
+)
+
 # The loadable panel plugin: produces libtileflip.so in the panel plugins dir.
 shared_module(
   'tileflip',

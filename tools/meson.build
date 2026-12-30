@@ -64,3 +64,53 @@ tileflip_multi_demo = executable(
   dependencies: tileflip_engine_dep,
   install: false,
 )
+
+# Verification driver: the layout memory (remembered arrangement).
+tileflip_memory_demo = executable(
+  'tileflip-memory-demo',
+  'tileflip-memory-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# One-shot diagnostics for the xfconf integration. Development only:
+# each reproduces one layer of the panel plugin's persistence path.
+tileflip_init_probe = executable(
+  'tileflip-init-probe',
+  'tileflip-init-probe.c',
+  dependencies: tileflip_prefs_dep,
+  install: false,
+)
+
+tileflip_channel_probe = executable(
+  'tileflip-channel-probe',
+  'tileflip-channel-probe.c',
+  dependencies: tileflip_prefs_dep,
+  install: false,
+)
+
+tileflip_dialog_probe = executable(
+  'tileflip-dialog-probe',
+  'tileflip-dialog-probe.c',
+  link_with: tileflip_dialog_lib,
+  dependencies: [tileflip_prefs_dep, gtk_dep, libxfce4panel_dep],
+  install: false,
+)
+
+# E2E diagnostics for the global shortcut: send a real key press through
+# XTest, and detect passive key grabs on the root window.
+xtst_dep = dependency('xtst')
+
+tileflip_key = executable(
+  'tileflip-key',
+  'tileflip-key.c',
+  dependencies: [x11_dep, xtst_dep],
+  install: false,
+)
+
+tileflip_grab_detect = executable(
+  'tileflip-grab-detect',
+  'tileflip-grab-detect.c',
+  dependencies: x11_dep,
+  install: false,
+)

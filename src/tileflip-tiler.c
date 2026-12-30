@@ -1261,6 +1261,63 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
   if (tiler->current->tiled)
     return TRUE;
 
+  /*
+   * Remembered layout: if this workspace was tiled before (and restored),
+   * re-apply the previous arrangement — manual adjustments included —
+   * instead of computing a new one.
+   */
+  if (tiler->current->placed->len > 0)
+    {
+      Display *xdisplay = gdk_x11_get_default_xdisplay ();
+      guint i;
+
+      /* Save the current (original) geometries as the new originals. */
+      g_array_set_size (tiler->current->saved, 0);
+
+      for (i = 0; i < tiler->current->placed->len; i++)
+        {
+          PlacedWindow *placed = &g_array_index (tiler->current->placed,
+                                                  PlacedWindow, i);
+          SavedWindow  saved;
+          WnckWindow   *wnck_window;
+
+          /* Drop entries for windows that closed since the last cycle. */
+          wnck_window = tileflip_window_list_find_wnck (tiler->list,
+                                                          placed->xid);
+          if (wnck_window == NULL)
+            {
+              g_array_remove_index (tiler->current->placed, i);
+              i--;
+              continue;
+            }
+
+          /* Save the current (original) geometry. */
+          saved.xid = placed->xid;
+          saved.rect.x = saved.rect.y = 0;
+          saved.rect.width = saved.rect.height = 0;
+          saved.was_maximized = FALSE;
+          wnck_window_get_geometry (wnck_window,
+                                    &saved.rect.x, &saved.rect.y,
+                                    &saved.rect.width, &saved.rect.height);
+          g_array_append_val (tiler->current->saved, saved);
+        }
+
+      /* Apply the remembered arrangement. */
+      for (i = 0; i < tiler->current->placed->len; i++)
+        {
+          const PlacedWindow *placed = &g_array_index (tiler->current->placed,
+                                                      PlacedWindow, i);
+          apply_geometry (tiler, placed->xid, &placed->rect);
+        }
+
+      XFlush (xdisplay);
+
+      tiler->current->tiled = TRUE;
+      start_monitoring (tiler);
+
+      return TRUE;
+    }
+
   gdk_display = gdk_display_get_default ();
   if (gdk_display == NULL || !GDK_IS_X11_DISPLAY (gdk_display))
     {
@@ -1507,8 +1564,12 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
 
   XFlush (xdisplay);
 
+  /*
+   * Keep the placed model (the tiled layout) so the next tile() can
+   * restore the exact same arrangement — manual adjustments included.
+   * Only the originals and the pending applies are dropped.
+   */
   g_array_set_size (tiler->current->saved, 0);
-  g_array_set_size (tiler->current->placed, 0);
   g_array_set_size (tiler->pending, 0);
   tiler->current->tiled = FALSE;
 

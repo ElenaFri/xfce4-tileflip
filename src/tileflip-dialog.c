@@ -289,15 +289,20 @@ tileflip_dialog_new (gpointer        panel_plugin,
 {
   (void) panel_plugin;
 
-  GtkWidget *dialog = gtk_dialog_new ();
-
-  gtk_window_set_title (GTK_WINDOW (dialog), "TileFlip Preferences");
-  gtk_window_set_default_size (GTK_WINDOW (dialog), 380, 320);
-  gtk_window_set_destroy_with_parent (GTK_WINDOW (dialog), TRUE);
+  GtkWidget *dialog = gtk_dialog_new_with_buttons ("TileFlip Preferences",
+                                                      NULL,
+                                                      GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                      _("_Close"),
+                                                      GTK_RESPONSE_CLOSE,
+                                                      NULL);
 
   gtk_box_pack_start (GTK_BOX (gtk_dialog_get_content_area (GTK_DIALOG (dialog))),
                       build_general_page (channel, config),
                       TRUE, TRUE, 0);
+
+  /* Close button dismisses the dialog (settings are already applied). */
+  g_signal_connect (dialog, "response",
+                    G_CALLBACK (gtk_widget_destroy), NULL);
 
   return dialog;
 }

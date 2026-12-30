@@ -174,10 +174,12 @@ tileflip_plugin_apply_config (TileflipPlugin *tileflip)
 static void
 tileflip_plugin_channel_changed (XfconfChannel *channel,
                                  const gchar   *property,
+                                 const GValue  *value,
                                  TileflipPlugin *tileflip)
 {
   (void) channel;
   (void) property;
+  (void) value;
 
   /* The full reload is cheap and idempotent. */
   tileflip_prefs_load_config (tileflip->channel, tileflip->config);
@@ -397,6 +399,11 @@ tileflip_plugin_configure (XfcePanelPlugin *panel_plugin,
 {
   GtkWidget *dialog;
 
+  /* Refresh from xfconf: the dialog must reflect the persisted state,
+   * not whatever in-memory copy might be stale. */
+  if (tileflip->channel != NULL)
+    tileflip_prefs_load_config (tileflip->channel, tileflip->config);
+
   dialog = tileflip_dialog_new (panel_plugin, tileflip->channel,
                                 tileflip->config);
 
@@ -424,6 +431,9 @@ tileflip_plugin_free (XfcePanelPlugin *panel_plugin,
   if (tileflip->channel != NULL)
     g_object_unref (tileflip->channel);
 
+  /* Match the xfconf_init() in the constructor. */
+  xfconf_shutdown ();
+
   g_free (tileflip);
 }
 
@@ -441,13 +451,31 @@ tileflip_plugin_construct (XfcePanelPlugin *panel_plugin)
   bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
   textdomain (GETTEXT_PACKAGE);
 
-  /* Preferences: the plugin's own xfconf channel (native XFCE mechanism). */
+  /* Preferences: the plugin's own xfconf channel (native XFCE mechanism).
+   * In an external plugin the channel lives in the wrapper process, where
+   * libxfconf is not initialized yet: without xfconf_init() every read
+   * returns the default and every write silently fails. */
+  {
+    GError *error = NULL;
+
+    if (!xfconf_init (&error))
+      {
+        /* Degraded mode: no persistence, but the toggle keeps working. */
+        g_warning ("TileFlip: xfconf initialization failed: %s",
+                   error != NULL ? error->message : "unknown error");
+        g_clear_error (&error);
+      }
+  }
+
   tileflip->channel = xfce_panel_plugin_xfconf_channel_new (panel_plugin);
   tileflip->config  = tileflip_config_new ();
-  tileflip_prefs_load_config (tileflip->channel, tileflip->config);
 
-  g_signal_connect (tileflip->channel, "property-changed",
-                    G_CALLBACK (tileflip_plugin_channel_changed), tileflip);
+  if (tileflip->channel != NULL)
+    tileflip_prefs_load_config (tileflip->channel, tileflip->config);
+
+  if (tileflip->channel != NULL)
+    g_signal_connect (tileflip->channel, "property-changed",
+                      G_CALLBACK (tileflip_plugin_channel_changed), tileflip);
 
   /* A panel-styled, borderless toggle button hosting a single icon. */
   tileflip->button = xfce_panel_create_toggle_button ();
