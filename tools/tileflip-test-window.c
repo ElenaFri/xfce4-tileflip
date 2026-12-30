@@ -3,7 +3,17 @@
  *
  * A minimal resizable GTK window, used as a probe for tiling verification
  * on an isolated display (Xvfb + a dedicated Xfwm4). Development only, not
- * installed. Usage: tileflip-test-window TITLE
+ * installed.
+ *
+ * Usage: tileflip-test-window TITLE [MAX_WIDTHxMAX_HEIGHT] [--csd]
+ *
+ * The optional size argument sets an X11 maximum size hint — exactly what
+ * makes some real applications refuse to fill their tiled slot — e.g.
+ * tileflip-test-window probe 500x300.
+ *
+ * --csd gives the window a GTK header bar, which turns on client-side
+ * decorations and makes GTK publish _GTK_FRAME_EXTENTS (the invisible
+ * shadow border) — reproducing the gap modern GTK apps leave when tiled.
  *
  * Copyright (c) 2026 The TileFlip authors
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -11,6 +21,7 @@
 
 #include <gtk/gtk.h>
 #include <string.h>
+#include <stdlib.h>
 
 gint
 main (gint argc, gchar *argv[])
@@ -18,12 +29,51 @@ main (gint argc, gchar *argv[])
   GtkWidget *window;
   GtkWidget *label;
   const gchar *title = (argc > 1) ? argv[1] : "TileFlip probe";
+  gboolean csd = FALSE;
+  gint i;
 
   gtk_init (&argc, &argv);
 
   window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title (GTK_WINDOW (window), title);
   gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
+
+  for (i = 2; i < argc; i++)
+    {
+      const gchar *arg = argv[i];
+
+      if (g_strcmp0 (arg, "--csd") == 0)
+        {
+          GtkWidget *header = gtk_header_bar_new ();
+
+          gtk_header_bar_set_title (GTK_HEADER_BAR (header), title);
+          gtk_header_bar_set_show_close_button (GTK_HEADER_BAR (header), TRUE);
+          gtk_window_set_titlebar (GTK_WINDOW (window), header);
+          csd = TRUE;
+          continue;
+        }
+
+      {
+        GdkGeometry geometry;
+        gchar *end = NULL;
+        long max_width = strtol (arg, &end, 10);
+
+        if (max_width > 0 && end != NULL && *end == 'x')
+          {
+            long max_height = strtol (end + 1, NULL, 10);
+
+            if (max_height > 0)
+              {
+                geometry.max_width = (gint) max_width;
+                geometry.max_height = (gint) max_height;
+                gtk_window_set_geometry_hints (GTK_WINDOW (window), NULL,
+                                               &geometry, GDK_HINT_MAX_SIZE);
+              }
+          }
+      }
+    }
+
+  (void) csd;
 
   label = gtk_label_new (title);
   gtk_container_add (GTK_CONTAINER (window), label);

@@ -264,17 +264,33 @@ tileflip_reconcile_resize (TileflipRect        *rects,
   if (db > 0)
     db = MIN (db, (area->y + area->height) - (a.y + a.height));
 
-  /* Clamp to what the shrinking side of each boundary line can give. */
-  dl = clamp_shift (dl, vertical_line_slack (rects, n, moved, a.x, dl, min_width));
-  dr = clamp_shift (dr, vertical_line_slack (rects, n, moved, a.x + a.width, dr, min_width));
-  dt = clamp_shift (dt, horizontal_line_slack (rects, n, moved, a.y, dt, min_height));
-  db = clamp_shift (db, horizontal_line_slack (rects, n, moved, a.y + a.height, db, min_height));
+  /*
+   * An edge that sits on the workarea boundary is special: there is no
+   * window beyond it to hand the freed space to, so the neighbours
+   * sharing that area edge must NOT follow the move — following would
+   * detach them from the screen edge and leave a strip belonging to
+   * nobody, so the tiling would stop filling the workarea (this is how
+   * a window whose size hints clamp its slot used to leave a permanent
+   * gap). Interior lines move as a whole, as before.
+   */
+  if (!near (a.x, area->x))
+    dl = clamp_shift (dl, vertical_line_slack (rects, n, moved, a.x, dl, min_width));
+  if (!near (a.x + a.width, area->x + area->width))
+    dr = clamp_shift (dr, vertical_line_slack (rects, n, moved, a.x + a.width, dr, min_width));
+  if (!near (a.y, area->y))
+    dt = clamp_shift (dt, horizontal_line_slack (rects, n, moved, a.y, dt, min_height));
+  if (!near (a.y + a.height, area->y + area->height))
+    db = clamp_shift (db, horizontal_line_slack (rects, n, moved, a.y + a.height, db, min_height));
 
   /* Move the four boundary lines. */
-  shift_vertical_line (rects, n, moved, a.x, dl, out_changed);
-  shift_vertical_line (rects, n, moved, a.x + a.width, dr, out_changed);
-  shift_horizontal_line (rects, n, moved, a.y, dt, out_changed);
-  shift_horizontal_line (rects, n, moved, a.y + a.height, db, out_changed);
+  if (!near (a.x, area->x))
+    shift_vertical_line (rects, n, moved, a.x, dl, out_changed);
+  if (!near (a.x + a.width, area->x + area->width))
+    shift_vertical_line (rects, n, moved, a.x + a.width, dr, out_changed);
+  if (!near (a.y, area->y))
+    shift_horizontal_line (rects, n, moved, a.y, dt, out_changed);
+  if (!near (a.y + a.height, area->y + area->height))
+    shift_horizontal_line (rects, n, moved, a.y + a.height, db, out_changed);
 
   /* The moved window itself: its edges sit on the four moved lines, and it
    * ends up between its old and requested rectangles, which both satisfy
@@ -286,6 +302,157 @@ tileflip_reconcile_resize (TileflipRect        *rects,
   out_changed[moved] = TRUE;
 
   return TRUE;
+}
+
+/*
+ * Adopts the real geometry of a window the window manager persistently
+ * refused to size as its slot asked. See tileflip-reconcile.h.
+ */
+gboolean
+tileflip_reconcile_adopt (TileflipRect       *rects,
+                          guint               n,
+                          guint               adopted,
+                          const TileflipRect *actual,
+                          const TileflipRect *area,
+                          gint                min_width,
+                          gint                min_height,
+                          gboolean           *out_changed)
+{
+  TileflipRect a;
+  gint         dl, dt, dr, db;
+  gboolean     changed = FALSE;
+  guint        i;
+
+  g_return_val_if_fail (rects != NULL, FALSE);
+  g_return_val_if_fail (n == 0 || adopted < n, FALSE);
+  g_return_val_if_fail (actual != NULL, FALSE);
+  g_return_val_if_fail (area != NULL, FALSE);
+  g_return_val_if_fail (n == 0 || out_changed != NULL, FALSE);
+
+  if (n == 0)
+    return FALSE;
+
+  a = rects[adopted];
+
+  memset (out_changed, 0, n * sizeof (gboolean));
+
+  /* Reality first: the window keeps exactly what the WM gave it. */
+  rects[adopted] = *actual;
+
+  /*
+   * 1. Interior edges: the neighbour on the moved line absorbs the
+   *    difference — the same redistribution a user resize gets.
+   */
+  dl = actual->x - a.x;
+  dt = actual->y - a.y;
+  dr = (actual->x + actual->width) - (a.x + a.width);
+  db = (actual->y + actual->height) - (a.y + a.height);
+
+  if (!near (a.x, area->x))
+    {
+      dl = clamp_shift (dl, vertical_line_slack (rects, n, adopted, a.x,
+                                                 dl, min_width));
+      shift_vertical_line (rects, n, adopted, a.x, dl, out_changed);
+    }
+
+  if (!near (a.x + a.width, area->x + area->width))
+    {
+      dr = clamp_shift (dr, vertical_line_slack (rects, n, adopted,
+                                                 a.x + a.width, dr, min_width));
+      shift_vertical_line (rects, n, adopted, a.x + a.width, dr, out_changed);
+    }
+
+  if (!near (a.y, area->y))
+    {
+      dt = clamp_shift (dt, horizontal_line_slack (rects, n, adopted, a.y,
+                                                   dt, min_height));
+      shift_horizontal_line (rects, n, adopted, a.y, dt, out_changed);
+    }
+
+  if (!near (a.y + a.height, area->y + area->height))
+    {
+      db = clamp_shift (db, horizontal_line_slack (rects, n, adopted,
+                                                   a.y + a.height, db, min_height));
+      shift_horizontal_line (rects, n, adopted, a.y + a.height, db, out_changed);
+    }
+
+  /*
+   * 2. Area-boundary edges: the neighbours sharing the screen edge must
+   *    not detach from it. Instead the window re-anchors against the
+   *    boundary it could not reach, and the residue moves to the
+   *    interior where a neighbour absorbs it. The shifted lines only
+   *    ever make their neighbours gain space, so no minimum can be
+   *    violated and no slack is needed.
+   */
+  if (near (a.x + a.width, area->x + area->width)
+      && !near (a.x, area->x)
+      && rects[adopted].x + rects[adopted].width < a.x + a.width)
+    {
+      gint target = (area->x + area->width) - rects[adopted].width;
+      gint line = rects[adopted].x;
+
+      if (target > line)
+        {
+          shift_vertical_line (rects, n, adopted, line, target - line,
+                               out_changed);
+          rects[adopted].x = target;
+        }
+    }
+
+  if (near (a.x, area->x)
+      && !near (a.x + a.width, area->x + area->width)
+      && rects[adopted].x > a.x)
+    {
+      gint line = rects[adopted].x + rects[adopted].width;
+
+      if (line < a.x + a.width)
+        {
+          shift_vertical_line (rects, n, adopted, line,
+                               area->x - line, out_changed);
+          rects[adopted].x = area->x;
+        }
+    }
+
+  if (near (a.y + a.height, area->y + area->height)
+      && !near (a.y, area->y)
+      && rects[adopted].y + rects[adopted].height < a.y + a.height)
+    {
+      gint target = (area->y + area->height) - rects[adopted].height;
+      gint line = rects[adopted].y;
+
+      if (target > line)
+        {
+          shift_horizontal_line (rects, n, adopted, line, target - line,
+                                 out_changed);
+          rects[adopted].y = target;
+        }
+    }
+
+  if (near (a.y, area->y)
+      && !near (a.y + a.height, area->y + area->height)
+      && rects[adopted].y > a.y)
+    {
+      gint line = rects[adopted].y + rects[adopted].height;
+
+      if (line < a.y + a.height)
+        {
+          shift_horizontal_line (rects, n, adopted, line,
+                                  area->y - line, out_changed);
+          rects[adopted].y = area->y;
+        }
+    }
+
+  if (!rect_equal (&a, &rects[adopted]))
+    changed = TRUE;
+
+  for (i = 0; i < n; i++)
+    if (out_changed[i])
+      changed = TRUE;
+
+  /* The model must follow reality even when nothing was re-anchored. */
+  out_changed[adopted] = TRUE;
+
+  return changed;
 }
 
 /*

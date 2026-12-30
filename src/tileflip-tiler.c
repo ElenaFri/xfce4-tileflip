@@ -198,6 +198,45 @@ window_min_size (Display *xdisplay,
 }
 
 /*
+ * Whether the window can legally sit at @rect according to its
+ * WM_NORMAL_HINTS: maximum size, and the resize-increment grid a
+ * character-grid application (a terminal) imposes. When the model
+ * asks for a geometry the hints forbid, the window manager clamps the
+ * request: such a divergence is a WM refusal, not a user gesture.
+ */
+static gboolean
+window_hints_allow (Display           *xdisplay,
+                   gulong             xid,
+                   const TileflipRect *rect)
+{
+  XSizeHints hints;
+  glong      supplied = 0;
+
+  if (XGetWMNormalHints (xdisplay, (Window) xid, &hints, &supplied) == 0)
+    return TRUE;   /* no hints on file: anything goes */
+
+  if ((hints.flags & PMaxSize) != 0
+      && (rect->width > hints.max_width || rect->height > hints.max_height))
+    return FALSE;
+
+  if ((hints.flags & PResizeInc) != 0)
+    {
+      gint base_w = (hints.flags & PBaseSize) != 0 ? hints.base_width : 0;
+      gint base_h = (hints.flags & PBaseSize) != 0 ? hints.base_height : 0;
+
+      if (hints.width_inc > 1
+          && (rect->width - base_w) % hints.width_inc != 0)
+        return FALSE;
+
+      if (hints.height_inc > 1
+          && (rect->height - base_h) % hints.height_inc != 0)
+        return FALSE;
+    }
+
+  return TRUE;
+}
+
+/*
  * Collects the tiling candidates: windows visible on the active workspace
  * (including sticky ones), excluding minimized windows. Minimized windows
  * are left completely untouched, in geometry and in state.
@@ -284,6 +323,109 @@ on_window_list_changed (TileflipWindowList *list,
     tiler->last_event_us = g_get_monotonic_time ();
 }
 
+/*
+ * Reads _GTK_FRAME_EXTENTS, the invisible client-side-decoration border a
+ * GTK window draws around its content for its shadow and resize handles.
+ * Fills @ext = {left, right, top, bottom} and returns TRUE when present,
+ * else zeroes it and returns FALSE.
+ *
+ * This border is why tiling leaves a gap around modern GTK windows: the
+ * window manager fills the slot with the window INCLUDING its invisible
+ * border, so the visible content ends up smaller than its slot. The tiler
+ * works in VISIBLE coordinates and compensates for this border whenever it
+ * reads or writes a geometry (see read_visible_geometry/apply_geometry).
+ */
+static gboolean
+gtk_frame_extents (Display *xdisplay,
+                   gulong   xid,
+                   glong    ext[4])
+{
+  static Atom    atom = None;
+  Atom           actual_type;
+  gint           actual_format;
+  gulong         nitems = 0, bytes_after = 0;
+  guchar        *data = NULL;
+
+  ext[0] = ext[1] = ext[2] = ext[3] = 0;
+
+  if (atom == None)
+    atom = XInternAtom (xdisplay, "_GTK_FRAME_EXTENTS", False);
+
+  if (XGetWindowProperty (xdisplay, (Window) xid, atom, 0, 4, False,
+                          XA_CARDINAL, &actual_type, &actual_format,
+                          &nitems, &bytes_after, &data) != Success)
+    return FALSE;
+
+  if (data == NULL)
+    return FALSE;
+
+  if (actual_type == XA_CARDINAL && actual_format == 32 && nitems >= 4)
+    {
+      const glong *cardinals = (const glong *) data;
+
+      ext[0] = cardinals[0];
+      ext[1] = cardinals[1];
+      ext[2] = cardinals[2];
+      ext[3] = cardinals[3];
+      XFree (data);
+      return TRUE;
+    }
+
+  XFree (data);
+  return FALSE;
+}
+
+/*
+ * Reads a window's VISIBLE geometry: the wnck geometry inset by its
+ * invisible CSD border. The tiler's model and the layout live in these
+ * coordinates, the ones the user actually sees.
+ */
+static void
+read_visible_geometry (WnckWindow   *wnck_window,
+                       gulong        xid,
+                       TileflipRect *rect)
+{
+  glong ext[4];
+
+  wnck_window_get_geometry (wnck_window, &rect->x, &rect->y,
+                            &rect->width, &rect->height);
+
+  if (gtk_frame_extents (gdk_x11_get_default_xdisplay (), xid, ext))
+    {
+      rect->x += (gint) ext[0];
+      rect->y += (gint) ext[2];
+      rect->width -= (gint) (ext[0] + ext[1]);
+      rect->height -= (gint) (ext[2] + ext[3]);
+    }
+}
+
+/*
+ * Sends a VISIBLE-geometry request, expanding it by the window's invisible
+ * CSD border so the visible content fills @rect exactly (no shadow gap).
+ */
+static void
+set_visible_geometry (WnckWindow         *wnck_window,
+                      gulong              xid,
+                      const TileflipRect *rect)
+{
+  TileflipRect client = *rect;
+  glong        ext[4];
+
+  if (gtk_frame_extents (gdk_x11_get_default_xdisplay (), xid, ext))
+    {
+      client.x -= (gint) ext[0];
+      client.y -= (gint) ext[2];
+      client.width += (gint) (ext[0] + ext[1]);
+      client.height += (gint) (ext[2] + ext[3]);
+    }
+
+  wnck_window_set_geometry (wnck_window,
+                            WNCK_WINDOW_GRAVITY_STATIC,
+                            WNCK_WINDOW_CHANGE_X | WNCK_WINDOW_CHANGE_Y
+                            | WNCK_WINDOW_CHANGE_WIDTH | WNCK_WINDOW_CHANGE_HEIGHT,
+                            client.x, client.y, client.width, client.height);
+}
+
 /* Applies a model rectangle to a window through EWMH (never a fight), and
  * remembers the request until the window manager confirms it. */
 static void
@@ -297,11 +439,7 @@ apply_geometry (TileflipTiler      *tiler,
   if (wnck_window == NULL)
     return;
 
-  wnck_window_set_geometry (wnck_window,
-                            WNCK_WINDOW_GRAVITY_STATIC,
-                            WNCK_WINDOW_CHANGE_X | WNCK_WINDOW_CHANGE_Y
-                            | WNCK_WINDOW_CHANGE_WIDTH | WNCK_WINDOW_CHANGE_HEIGHT,
-                            rect->x, rect->y, rect->width, rect->height);
+  set_visible_geometry (wnck_window, xid, rect);
 
   /* Track the request: while it is in flight, a divergence between the
    * model and the actual geometry is ours, not the user's. */
@@ -940,7 +1078,7 @@ reconcile_now (TileflipTiler *tiler)
   gint           moved = -1;
   guint          n_diff = 0;
   guint          i;
-  gboolean       layout_changed;
+  gboolean       layout_changed = FALSE;
   Display       *xdisplay;
 
   if (n == 0)
@@ -964,9 +1102,7 @@ reconcile_now (TileflipTiler *tiler)
         continue; /* closed while tiled: skipped, also at restore time */
 
       valid[i] = TRUE;
-      wnck_window_get_geometry (wnck_window,
-                                &actual[i].x, &actual[i].y,
-                                &actual[i].width, &actual[i].height);
+      read_visible_geometry (wnck_window, placed->xid, &actual[i]);
 
       pending_clear_landed (tiler, placed->xid, &actual[i]);
 
@@ -999,8 +1135,13 @@ reconcile_now (TileflipTiler *tiler)
 
           if (flight == TILEFLIP_APPLY_ADOPTED)
             {
-              /* Reality was adopted for this window: follow it locally. */
-              rects[i] = actual[i];
+              /* The window manager persistently refuses the model geometry
+               * (size hints). Adopt reality — and re-anchor against the
+               * area boundary the window could not reach, so the residue
+               * goes to the interior where the neighbours absorb it. */
+              layout_changed |= tileflip_reconcile_adopt (
+                  rects, n, i, &actual[i], &tiler->workarea,
+                  tiler->min_width, tiler->min_height, changed);
               continue;
             }
 
@@ -1010,20 +1151,61 @@ reconcile_now (TileflipTiler *tiler)
     }
 
   if (n_diff == 0)
-    goto out;
+    {
+      if (layout_changed)
+        goto apply;   /* an adopted window was re-anchored */
+      goto out;
+    }
 
   if (n_diff > 1)
     {
-      /* Several windows moved at once (WM churn or a very fast user):
-       * adopt reality instead of guessing. */
-      g_warning ("TileFlip: %u windows moved at once; adopting the current "
-                 "geometries as the layout", n_diff);
+      /*
+       * Several windows diverged at once: window-manager churn, or —
+       * the common case — several slots that size hints clamped in the
+       * same settle window. Blanket adoption of the actual geometries
+       * would leave the freed space empty forever; instead adopt each
+       * one in order — reality kept, residue re-anchored to the area
+       * boundaries, neighbours absorbing it — so the tiling keeps
+       * filling the workarea.
+       */
+      layout_changed = FALSE;
 
       for (i = 0; i < n; i++)
-        {
-          if (valid[i])
-            g_array_index (tiler->current->placed, PlacedWindow, i).rect = actual[i];
+ {
+          if (!valid[i] || model_rect_equal (&rects[i], &actual[i]))
+            continue;
+
+          layout_changed |= tileflip_reconcile_adopt (
+              rects, n, i, &actual[i], &tiler->workarea,
+              tiler->min_width, tiler->min_height, changed);
         }
+
+      if (layout_changed)
+        goto apply;
+
+      goto out;
+    }
+
+  /* A model geometry the window's own size hints forbid was never a user
+   * gesture: the window manager clamped our request (a terminal's
+   * character grid, a maximum size). Adopt reality — re-anchored so the
+   * residue goes to the interior — instead of treating it as a resize. */
+  if (!window_hints_allow (gdk_x11_get_default_xdisplay (),
+                          g_array_index (tiler->current->placed,
+                                         PlacedWindow, moved).xid,
+                          &rects[moved]))
+    {
+      if (g_getenv ("TILEFLIP_DEBUG") != NULL)
+        g_printerr ("TileFlip [debug]: WM clamp on 0x%lx: adopting reality\n",
+                    g_array_index (tiler->current->placed,
+                                   PlacedWindow, moved).xid);
+
+      layout_changed = tileflip_reconcile_adopt (
+          rects, n, moved, &actual[moved], &tiler->workarea,
+          tiler->min_width, tiler->min_height, changed);
+
+      if (layout_changed)
+        goto apply;
 
       goto out;
     }
@@ -1069,6 +1251,7 @@ reconcile_now (TileflipTiler *tiler)
   if (!layout_changed)
     goto out;
 
+apply:
   /* Apply the reconciled layout: only the windows that ended up somewhere
    * else than they actually are. */
   xdisplay = gdk_x11_get_default_xdisplay ();
@@ -1090,12 +1273,9 @@ reconcile_now (TileflipTiler *tiler)
       if (wnck_window == NULL)
         continue;
 
-      wnck_window_set_geometry (wnck_window,
-                                WNCK_WINDOW_GRAVITY_STATIC,
-                                WNCK_WINDOW_CHANGE_X | WNCK_WINDOW_CHANGE_Y
-                                | WNCK_WINDOW_CHANGE_WIDTH | WNCK_WINDOW_CHANGE_HEIGHT,
-                                rects[i].x, rects[i].y,
-                                rects[i].width, rects[i].height);
+      set_visible_geometry (wnck_window,
+                            g_array_index (tiler->current->placed, PlacedWindow, i).xid,
+                            &rects[i]);
     }
 
   XFlush (xdisplay);
@@ -1546,12 +1726,9 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
       if (wnck_window == NULL)
         continue;
 
-      wnck_window_set_geometry (wnck_window,
-                                WNCK_WINDOW_GRAVITY_STATIC,
-                                WNCK_WINDOW_CHANGE_X | WNCK_WINDOW_CHANGE_Y
-                                | WNCK_WINDOW_CHANGE_WIDTH | WNCK_WINDOW_CHANGE_HEIGHT,
-                                rects[i].x, rects[i].y,
-                                rects[i].width, rects[i].height);
+      set_visible_geometry (wnck_window,
+                            g_array_index (candidates, gulong, i),
+                            &rects[i]);
     }
 
   XFlush (xdisplay);

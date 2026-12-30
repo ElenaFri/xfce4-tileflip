@@ -32,6 +32,34 @@ G_BEGIN_DECLS
 #define TILEFLIP_RECONCILE_TOLERANCE_PX 4
 
 /*
+ * Adopts the real geometry of a window the window manager persistently
+ * refused to size as its slot asked (its size hints clamped the request:
+ * a maximum size, an aspect ratio, resize increments). The window keeps
+ * exactly the geometry the WM gave it — the WM is the authority for its
+ * size — but it re-anchors against the workarea boundary it could not
+ * reach, so the residue moves to the interior where the neighbours
+ * absorb it. Without the re-anchoring, a hint-constrained window left
+ * permanent strips along the screen edges.
+ *
+ * The re-anchor only ever moves interior boundary lines in the direction
+ * that makes their neighbours GAIN space: no minimum can be violated,
+ * so there is no slack to consult.
+ *
+ * Same contract as tileflip_reconcile_resize() for @out_changed.
+ *
+ * Returns: TRUE when the model changed (the window and/or a neighbour
+ *   ended up somewhere else than before).
+ */
+gboolean tileflip_reconcile_adopt (TileflipRect       *rects,
+                                   guint               n,
+                                   guint               adopted,
+                                   const TileflipRect *actual,
+                                   const TileflipRect *area,
+                                   gint                min_width,
+                                   gint                min_height,
+                                   gboolean           *out_changed);
+
+/*
  * Reconciles the layout after the user resized window @moved.
  *
  * @rects: (in/out) the current model, n rectangles with shared boundaries.

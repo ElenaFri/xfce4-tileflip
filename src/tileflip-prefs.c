@@ -30,7 +30,7 @@ tileflip_prefs_load_config (XfconfChannel *channel,
 
   config->strategy = xfconf_channel_get_int (
       channel, tileflip_config_prop_name ("layout"),
-      TILEFLIP_LAYOUT_ADAPTIVE);
+      TILEFLIP_LAYOUT_COLUMNS);
   config->gap = xfconf_channel_get_int (
       channel, tileflip_config_prop_name ("gap"), 0);
   config->margin = xfconf_channel_get_int (

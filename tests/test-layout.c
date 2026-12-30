@@ -427,6 +427,74 @@ test_gap_and_margin (void)
   g_assert_cmpint (rects[0].y, ==, AREA_Y + 20 + 4);
 }
 
+/*
+ * Columns (horizontal): every window in a single row, side by side,
+ * sharing the full height, covering the area gaplessly.
+ */
+static void
+test_columns_strategy (void)
+{
+  TileflipRect rects[4];
+  guint        i;
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 4, TILEFLIP_LAYOUT_COLUMNS, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+
+  for (i = 0; i < 4; i++)
+    {
+      g_assert_cmpint (rects[i].y, ==, AREA_Y);
+      g_assert_cmpint (rects[i].height, ==, AREA_H);
+      g_assert_cmpint (rects[i].width, >=, MIN_W);
+    }
+
+  /* Side by side, shared boundaries, flush with the area edges. */
+  g_assert_cmpint (rects[0].x, ==, AREA_X);
+  g_assert_cmpint (rects[0].x + rects[0].width, ==, rects[1].x);
+  g_assert_cmpint (rects[1].x + rects[1].width, ==, rects[2].x);
+  g_assert_cmpint (rects[2].x + rects[2].width, ==, rects[3].x);
+  g_assert_cmpint (rects[3].x + rects[3].width, ==, AREA_X + AREA_W);
+}
+
+/*
+ * Rows (vertical): every window in a single column, stacked, sharing the
+ * full width, covering the area gaplessly.
+ */
+static void
+test_rows_strategy (void)
+{
+  TileflipRect rects[3];
+  guint        i;
+
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 3, TILEFLIP_LAYOUT_ROWS, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+
+  for (i = 0; i < 3; i++)
+    {
+      g_assert_cmpint (rects[i].x, ==, AREA_X);
+      g_assert_cmpint (rects[i].width, ==, AREA_W);
+      g_assert_cmpint (rects[i].height, >=, MIN_H);
+    }
+
+  g_assert_cmpint (rects[0].y, ==, AREA_Y);
+  g_assert_cmpint (rects[0].y + rects[0].height, ==, rects[1].y);
+  g_assert_cmpint (rects[1].y + rects[1].height, ==, rects[2].y);
+  g_assert_cmpint (rects[2].y + rects[2].height, ==, AREA_Y + AREA_H);
+}
+
+/* Columns refuses when a single row cannot host the width minimums. */
+static void
+test_columns_infeasible (void)
+{
+  TileflipRect rects[8];
+
+  /* 8 windows side by side on 1872px: 234px each, below the 400 minimum. */
+  g_assert_false (tileflip_layout_compute_full (
+      &THE_AREA, 8, TILEFLIP_LAYOUT_COLUMNS, 0, 0, MIN_W, MIN_H,
+      rects, NULL));
+}
+
 /* Master-stack refuses when the stack cannot host the minimums. */
 static void
 test_master_stack_infeasible (void)
@@ -510,6 +578,9 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/layout/master-stack-landscape", test_master_stack_landscape);
   g_test_add_func ("/tileflip/layout/master-stack-portrait", test_master_stack_portrait);
   g_test_add_func ("/tileflip/layout/grid-strategy-three", test_grid_strategy_three_windows);
+  g_test_add_func ("/tileflip/layout/columns-strategy", test_columns_strategy);
+  g_test_add_func ("/tileflip/layout/rows-strategy", test_rows_strategy);
+  g_test_add_func ("/tileflip/layout/columns-infeasible", test_columns_infeasible);
   g_test_add_func ("/tileflip/layout/gap-between-windows", test_gap_between_windows);
   g_test_add_func ("/tileflip/layout/margin-around", test_margin_around);
   g_test_add_func ("/tileflip/layout/gap-and-margin", test_gap_and_margin);

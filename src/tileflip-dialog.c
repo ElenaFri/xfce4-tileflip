@@ -35,13 +35,43 @@ typedef struct
   GtkWidget    *excluded;
 } GeneralPage;
 
+/*
+ * The arrangement combo is a flat list the user understands; its order
+ * is independent from the #TileflipLayoutStrategy enum values (the
+ * internal "automatic" baseline is deliberately not offered here). This
+ * table maps each combo position to the strategy it selects.
+ */
+static const TileflipLayoutStrategy strategy_order[] = {
+  TILEFLIP_LAYOUT_COLUMNS,       /* Side by side (horizontal) */
+  TILEFLIP_LAYOUT_ROWS,          /* Stacked (vertical) */
+  TILEFLIP_LAYOUT_MASTER_STACK,  /* Master + stack */
+  TILEFLIP_LAYOUT_GRID           /* Grid */
+};
+
+static gint
+strategy_to_position (TileflipLayoutStrategy strategy)
+{
+  gsize i;
+
+  for (i = 0; i < G_N_ELEMENTS (strategy_order); i++)
+    if (strategy_order[i] == strategy)
+      return (gint) i;
+
+  return 0; /* unknown / internal ADAPTIVE: show the first entry */
+}
+
 static void
 strategy_changed (GtkComboBox *combo,
                    GeneralPage *page)
 {
+  gint position = gtk_combo_box_get_active (combo);
+
+  if (position < 0 || position >= (gint) G_N_ELEMENTS (strategy_order))
+    return;
+
   xfconf_channel_set_int (page->channel,
                           tileflip_config_prop_name ("layout"),
-                          gtk_combo_box_get_active (combo));
+                          strategy_order[position]);
 }
 
 static void
@@ -188,12 +218,15 @@ build_general_page (XfconfChannel *channel,
 
   page->strategy = gtk_combo_box_text_new ();
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
-                                  _("Automatic"));
+                                  _("Side by side (horizontal)"));
+  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
+                                  _("Stacked (vertical)"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
                                   _("Master + stack"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
                                   _("Grid"));
-  gtk_combo_box_set_active (GTK_COMBO_BOX (page->strategy), config->strategy);
+  gtk_combo_box_set_active (GTK_COMBO_BOX (page->strategy),
+                            strategy_to_position (config->strategy));
   g_signal_connect (page->strategy, "changed",
                     G_CALLBACK (strategy_changed), page);
   labelled_row (GTK_GRID (grid), row++, _("Arrangement"), page->strategy);

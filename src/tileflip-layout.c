@@ -332,6 +332,39 @@ layout_master_stack (const TileflipRect  *area,
   return TRUE;
 }
 
+/*
+ * Columns: every window in a single row, side by side (a horizontal
+ * arrangement). Rows: every window in a single column, stacked (a
+ * vertical arrangement). Both reuse the grid filler, which already
+ * distributes the rounding remainder so the area is fully covered.
+ */
+static gboolean
+layout_line (const TileflipRect  *area,
+             guint                n_windows,
+             gint                 min_width,
+             gint                 min_height,
+             gboolean             horizontal,
+             TileflipRect        *out_rects,
+             TileflipLayoutInfo  *info)
+{
+  guint rows = horizontal ? 1 : n_windows;
+  guint cols = horizontal ? n_windows : 1;
+
+  if (!grid_feasible (area, rows, cols, min_width, min_height))
+    return FALSE;
+
+  fill_grid (area, rows, cols, n_windows, out_rects);
+
+  if (info != NULL)
+    {
+      info->rows = rows;
+      info->cols = cols;
+      info->placed = n_windows;
+    }
+
+  return TRUE;
+}
+
 /* Grid for every count: reuse the adaptive grid chooser with the special
  * layouts disabled. */
 static gboolean
@@ -454,6 +487,18 @@ tileflip_layout_compute_full (const TileflipRect      *area,
       ok = layout_grid (&effective, n_windows,
                         effective_min_width, effective_min_height,
                         out_rects, info);
+      break;
+
+    case TILEFLIP_LAYOUT_COLUMNS:
+      ok = layout_line (&effective, n_windows,
+                        effective_min_width, effective_min_height,
+                        TRUE, out_rects, info);
+      break;
+
+    case TILEFLIP_LAYOUT_ROWS:
+      ok = layout_line (&effective, n_windows,
+                        effective_min_width, effective_min_height,
+                        FALSE, out_rects, info);
       break;
 
     case TILEFLIP_LAYOUT_ADAPTIVE:

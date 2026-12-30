@@ -19,7 +19,9 @@
 static TileflipConfig *
 tilefill_config_init (TileflipConfig *config)
 {
-  config->strategy = TILEFLIP_LAYOUT_ADAPTIVE;
+  /* Side by side is the concrete, predictable default now that the dialog
+   * no longer offers an "automatic" mode. */
+  config->strategy = TILEFLIP_LAYOUT_COLUMNS;
   config->gap = 0;
   config->margin = 0;
   config->min_width = 400;

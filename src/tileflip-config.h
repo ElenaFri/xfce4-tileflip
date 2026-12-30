@@ -25,18 +25,26 @@ G_BEGIN_DECLS
 
 /**
  * TileflipLayoutStrategy:
- * @TILEFLIP_LAYOUT_ADAPTIVE: the historical behaviour: 2 side by side,
- *   3 as one large area plus two stacked, 4 as a 2x2 grid, more as an
- *   adaptive grid. Default.
+ * @TILEFLIP_LAYOUT_ADAPTIVE: internal baseline (2 side by side, 3 as one
+ *   large area plus two stacked, 4 as a 2x2 grid, more as an adaptive
+ *   grid). Not offered in the dialog; kept as the engine's neutral
+ *   default and as the "follow the general preference" sentinel for the
+ *   per-workspace override.
  * @TILEFLIP_LAYOUT_MASTER_STACK: one large "master" area on the left and
  *   the other windows stacked on the right, whatever their number.
  * @TILEFLIP_LAYOUT_GRID: a balanced grid for every window count.
+ * @TILEFLIP_LAYOUT_COLUMNS: every window in a single row, side by side
+ *   (horizontal arrangement).
+ * @TILEFLIP_LAYOUT_ROWS: every window in a single column, stacked
+ *   (vertical arrangement).
  */
 typedef enum
 {
   TILEFLIP_LAYOUT_ADAPTIVE = 0,
   TILEFLIP_LAYOUT_MASTER_STACK,
-  TILEFLIP_LAYOUT_GRID
+  TILEFLIP_LAYOUT_GRID,
+  TILEFLIP_LAYOUT_COLUMNS,
+  TILEFLIP_LAYOUT_ROWS
 } TileflipLayoutStrategy;
 
 /**

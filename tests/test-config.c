@@ -15,15 +15,15 @@
 
 #include "tileflip-config.h"
 
-/* The defaults are sensible: adaptive layout, no gap, no margin, minimums
- * the engine already uses, integration on, dialogs excluded, maximized
- * and minimized released, no shortcut, no excluded class. */
+/* The defaults are sensible: side-by-side layout, no gap, no margin,
+ * minimums the engine already uses, integration on, dialogs excluded,
+ * maximized and minimized released, no shortcut, no excluded class. */
 static void
 test_defaults (void)
 {
   TileflipConfig *config = tileflip_config_new ();
 
-  g_assert_cmpint (config->strategy, ==, TILEFLIP_LAYOUT_ADAPTIVE);
+  g_assert_cmpint (config->strategy, ==, TILEFLIP_LAYOUT_COLUMNS);
   g_assert_cmpint (config->gap, ==, 0);
   g_assert_cmpint (config->margin, ==, 0);
   g_assert_cmpint (config->min_width, ==, 400);
@@ -185,10 +185,11 @@ test_contract_guards (void)
   g_assert_false (tileflip_config_excludes_class (NULL, "Gimp"));
   tileflip_config_add_excluded (NULL, "Gimp");
 
-  /* The strategy resolution without a workspace or without a config
-   * falls back to the general/default strategy. */
+  /* The strategy resolution without a workspace falls back to the
+   * general preference (now side-by-side by default); without a config
+   * it falls back to the internal ADAPTIVE baseline. */
   g_assert_cmpint (tileflip_workspace_strategy (config, NULL),
-                   ==, TILEFLIP_LAYOUT_ADAPTIVE);
+                   ==, TILEFLIP_LAYOUT_COLUMNS);
   g_assert_cmpint (tileflip_workspace_strategy (NULL, ws),
                    ==, TILEFLIP_LAYOUT_ADAPTIVE);
   g_assert_cmpint (tileflip_workspace_strategy (NULL, NULL),

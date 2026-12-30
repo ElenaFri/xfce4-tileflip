@@ -110,6 +110,43 @@ tileflip_maximized_demo = executable(
   install: false,
 )
 
+# Verification driver for the "tiling fills the workarea" contract:
+# a hint-constrained window keeps its constrained size, the neighbours
+# absorb the freed space.
+tileflip_fill_demo = executable(
+  'tileflip-fill-demo',
+  'tileflip-fill-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Verification driver for the client-side-decoration (CSD) shadow gap:
+# a GTK header-bar window keeps its _GTK_FRAME_EXTENTS compensated so the
+# visible content fills its slot.
+tileflip_csd_demo = executable(
+  'tileflip-csd-demo',
+  'tileflip-csd-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Verification driver with REAL applications (xfce4-terminal, thunar):
+# genuine size hints, the fill-the-workarea contract.
+tileflip_realapps_demo = executable(
+  'tileflip-realapps-demo',
+  'tileflip-realapps-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# One-shot diagnostic: walk the X window tree / XTest-click a window.
+tileflip_xclick = executable(
+  'tileflip-xclick',
+  'tileflip-xclick.c',
+  dependencies: [x11_dep, xtst_dep],
+  install: false,
+)
+
 tileflip_key = executable(
   'tileflip-key',
   'tileflip-key.c',

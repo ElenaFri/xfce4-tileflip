@@ -152,6 +152,153 @@ test_resize_clamped_to_area (void)
   g_assert_cmpint (rects[0].height, ==, AREA_H);
 }
 
+/*
+ * A window that cannot take its slot (an X11 size hint clamped it: the
+ * window manager landed it smaller) keeps its constrained geometry — but
+ * the neighbours must absorb the freed space where they can, and never
+ * detach from the workarea boundary: the freed strip nobody can take
+ * belongs to the constrained window alone, not to the whole row.
+ */
+static void
+test_resize_constrained_keeps_neighbour_attached (void)
+{
+  TileflipRect rects[2];
+  TileflipRect user;
+  gboolean changed[2] = { FALSE };
+
+  /* Two windows side by side, both filling the workarea height. */
+  g_assert_true (tileflip_layout_compute (&THE_AREA, 2, MIN_W, MIN_H, rects, NULL));
+
+  /* The left window is constrained to 400x300 by its size hints. */
+  user = rects[0];
+  user.width = 400;
+  user.height = 300;
+
+  g_assert_true (tileflip_reconcile_resize (rects, 2, 0, &user, &THE_AREA,
+                                            MIN_W, MIN_H, changed));
+
+  /* The constrained window keeps exactly what the window manager gave. */
+  g_assert_cmpint (rects[0].width, ==, 400);
+  g_assert_cmpint (rects[0].height, ==, 300);
+  g_assert_cmpint (rects[0].x, ==, AREA_X);
+  g_assert_cmpint (rects[0].y, ==, AREA_Y);
+
+  /* The neighbour took the freed width... */
+  g_assert_cmpint (rects[1].x, ==, AREA_X + 400);
+  g_assert_cmpint (rects[1].width, ==, AREA_W - 400);
+  /* ...and stayed attached to the workarea bottom: the height the
+   * constrained window could not take belongs to nobody, the neighbour
+   * keeps filling everything it can. */
+  g_assert_cmpint (rects[1].y, ==, AREA_Y);
+  g_assert_cmpint (rects[1].height, ==, AREA_H);
+
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+  g_assert_true (tileflip_rect_contains (&THE_AREA, &rects[0]));
+  g_assert_true (tileflip_rect_contains (&THE_AREA, &rects[1]));
+
+  g_assert_true (changed[0]);
+  g_assert_true (changed[1]);
+}
+
+/*
+ * A hint-constrained window is adopted: it keeps its real geometry but
+ * re-anchors against the area boundary it missed, and the neighbour
+ * absorbs the residue (no strip stays along the screen edge).
+ */
+static void
+test_adopt_constrained_reanchors_right (void)
+{
+  TileflipRect rects[2];
+  TileflipRect actual;
+  gboolean changed[2] = { FALSE };
+
+  /* Two side-by-side windows: 936 and 936 wide. */
+  g_assert_true (tileflip_layout_compute (&THE_AREA, 2, MIN_W, MIN_H, rects, NULL));
+
+  /* The right one lands 9 px short of the right boundary (a character
+   * grid refused the width) and 15 px short of the bottom. */
+  actual = rects[1];
+  actual.width -= 9;
+  actual.height -= 15;
+
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 1, &actual, &THE_AREA, MIN_W, MIN_H,
+                                           changed));
+
+  /* The constrained window keeps the size the WM gave it... */
+  g_assert_cmpint (rects[1].width, ==, 936 - 9);
+  g_assert_cmpint (rects[1].height, ==, 1170 - 15);
+  /* ...but is pushed against the right boundary: no right strip. */
+  g_assert_cmpint (rects[1].x + rects[1].width, ==, AREA_X + AREA_W);
+  /* Its left interior edge follows: the left neighbour absorbed the 9 px. */
+  g_assert_cmpint (rects[0].width, ==, 936 + 9);
+  g_assert_cmpint (rects[1].x, ==, rects[0].x + rects[0].width);
+  /* The bottom strip stays under the constrained window alone: its
+   * slot top touches the area top, so nothing can be re-anchored. */
+  g_assert_cmpint (rects[0].height, ==, AREA_H);
+
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+
+  g_assert_true (changed[0]);
+  g_assert_true (changed[1]);
+}
+
+/*
+ * The same re-anchoring vertically: a stacked window short of the
+ * workarea bottom is pushed down, the window above absorbs the residue.
+ */
+static void
+test_adopt_constrained_reanchors_bottom (void)
+{
+  TileflipRect rects[2];
+  TileflipRect actual;
+  gboolean changed[2] = { FALSE };
+
+  /* Two full-width stacked windows. */
+  rects[0] = (TileflipRect) { .x = AREA_X, .y = AREA_Y,
+                             .width = AREA_W, .height = AREA_H / 2 };
+  rects[1] = (TileflipRect) { .x = AREA_X, .y = AREA_Y + AREA_H / 2,
+                             .width = AREA_W, .height = AREA_H - AREA_H / 2 };
+
+  /* The bottom one lands 15 px short of the workarea bottom. */
+  actual = rects[1];
+  actual.height -= 15;
+
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 1, &actual, &THE_AREA, MIN_W, MIN_H,
+                                           changed));
+
+  g_assert_cmpint (rects[1].height, ==, actual.height);
+  g_assert_cmpint (rects[1].y + rects[1].height, ==, AREA_Y + AREA_H);
+  /* The interior boundary followed down: the top window absorbed. */
+  g_assert_cmpint (rects[0].height, ==, AREA_H / 2 + 15);
+  g_assert_cmpint (rects[1].y, ==, rects[0].y + rects[0].height);
+
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+}
+
+/*
+ * A window spanning the whole area width cannot re-anchor
+ * horizontally: reality is adopted as-is, no neighbour is touched.
+ */
+static void
+test_adopt_full_width_keeps_reality (void)
+{
+  TileflipRect rects[1];
+  TileflipRect actual;
+  gboolean changed[1] = { FALSE };
+
+  rects[0] = THE_AREA;
+
+  actual = rects[0];
+  actual.height -= 15;
+
+  g_assert_true (tileflip_reconcile_adopt (rects, 1, 0, &actual, &THE_AREA, MIN_W, MIN_H,
+                                           changed));
+
+  g_assert_cmpint (rects[0].height, ==, AREA_H - 15);
+  g_assert_cmpint (rects[0].y, ==, AREA_Y);
+  g_assert_true (changed[0]);
+}
+
 /* Shrinking a window hands the freed space to its neighbour. */
 static void
 test_resize_shrink_gives_space_to_neighbour (void)
@@ -945,6 +1092,10 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/reconcile/resize-clamped-by-neighbour-minimum", test_resize_clamped_by_neighbour_minimum);
   g_test_add_func ("/tileflip/reconcile/resize-clamped-to-area", test_resize_clamped_to_area);
   g_test_add_func ("/tileflip/reconcile/resize-shrink-gives-space", test_resize_shrink_gives_space_to_neighbour);
+  g_test_add_func ("/tileflip/reconcile/resize-constrained-keeps-neighbour-attached", test_resize_constrained_keeps_neighbour_attached);
+  g_test_add_func ("/tileflip/reconcile/adopt-reanchors-right", test_adopt_constrained_reanchors_right);
+  g_test_add_func ("/tileflip/reconcile/adopt-reanchors-bottom", test_adopt_constrained_reanchors_bottom);
+  g_test_add_func ("/tileflip/reconcile/adopt-full-width-keeps-reality", test_adopt_full_width_keeps_reality);
   g_test_add_func ("/tileflip/reconcile/resize-corner-drag", test_resize_corner_drag);
   g_test_add_func ("/tileflip/reconcile/resize-line-moves-whole-boundary", test_resize_line_moves_whole_boundary);
   g_test_add_func ("/tileflip/reconcile/resize-grow-left-shrinks-neighbours", test_resize_grow_left_shrinks_neighbours);
