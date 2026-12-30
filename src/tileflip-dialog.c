@@ -404,7 +404,7 @@ tileflip_dialog_new (gpointer        panel_plugin,
 {
   (void) panel_plugin;
 
-  GtkWidget *dialog = gtk_dialog_new_with_buttons ("TileFlip Preferences",
+  GtkWidget *dialog = gtk_dialog_new_with_buttons (_("TileFlip Preferences"),
                                                       NULL,
                                                       GTK_DIALOG_DESTROY_WITH_PARENT,
                                                       _("_Close"),

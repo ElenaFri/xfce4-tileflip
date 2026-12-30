@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-tileflip 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 19:58+0100\n"
+"POT-Creation-Date: 2026-12-30 22:10+0100\n"
 "PO-Revision-Date: 2026-12-30 16:10+0100\n"
 "Last-Translator: Elena FRISON\n"
 "Language-Team: ru\n"
@@ -25,83 +25,83 @@ msgstr "TileFlip: мозаика включена — нажмите, чтобы
 msgid "TileFlip: tiling disabled - click to tile windows"
 msgstr "TileFlip: мозаика выключена — нажмите, чтобы упорядочить окна"
 
-#: src/tileflip-dialog.c:248
+#: src/tileflip-dialog.c:261
 msgid "Layout"
-msgstr "Раскладка"
+msgstr "Макет"
 
-#: src/tileflip-dialog.c:267
+#: src/tileflip-dialog.c:280
 msgid "Equal split"
 msgstr "Равное деление"
 
-#: src/tileflip-dialog.c:269
+#: src/tileflip-dialog.c:282
 msgid "Master + stack"
 msgstr "Основное + стопка"
 
-#: src/tileflip-dialog.c:271
+#: src/tileflip-dialog.c:284
 msgid "Grid"
 msgstr "Сетка"
 
-#: src/tileflip-dialog.c:277
+#: src/tileflip-dialog.c:290
 msgid "Arrangement (this workspace)"
-msgstr "Расположение (это рабочее место)"
+msgstr "Расположение (эта рабочая область)"
 
-#: src/tileflip-dialog.c:278
+#: src/tileflip-dialog.c:291
 msgid "Arrangement"
 msgstr "Расположение"
 
-#: src/tileflip-dialog.c:284
+#: src/tileflip-dialog.c:297
 msgid "Horizontal (side by side)"
 msgstr "Горизонтально (рядом)"
 
-#: src/tileflip-dialog.c:286
+#: src/tileflip-dialog.c:299
 msgid "Vertical (stacked)"
 msgstr "Вертикально (стопкой)"
 
-#: src/tileflip-dialog.c:291
+#: src/tileflip-dialog.c:304
 msgid ""
 "The direction the windows run: it sets the split direction and the master "
 "side. The grid ignores it."
 msgstr ""
-"Направление окон: задаёт направление деления и сторону главного "
-"окна. Сетка его игнорирует."
+"Направление окон: задаёт направление деления и сторону главного окна. Сетка "
+"его игнорирует."
 
-#: src/tileflip-dialog.c:295
+#: src/tileflip-dialog.c:311
 msgid "Direction"
 msgstr "Направление"
 
-#: src/tileflip-dialog.c:303
+#: src/tileflip-dialog.c:319
 msgid "Spacing (px)"
-msgstr "Отступ (пикс.)"
+msgstr "Интервал (пикс.)"
 
-#: src/tileflip-dialog.c:306
+#: src/tileflip-dialog.c:322
 msgid "Behaviour"
 msgstr "Поведение"
 
-#: src/tileflip-dialog.c:317
+#: src/tileflip-dialog.c:333
 msgid "Tile new windows automatically"
 msgstr "Автоматически упорядочивать новые окна"
 
-#: src/tileflip-dialog.c:322
+#: src/tileflip-dialog.c:338
 msgid "Leave untiled"
 msgstr "Не упорядочивать"
 
-#: src/tileflip-dialog.c:324
+#: src/tileflip-dialog.c:340
 msgid "Tile them too"
-msgstr "Упорядочить и её"
+msgstr "Упорядочить и их"
 
-#: src/tileflip-dialog.c:329
+#: src/tileflip-dialog.c:345
 msgid "Maximized windows"
 msgstr "Развёрнутые окна"
 
-#: src/tileflip-dialog.c:332
+#: src/tileflip-dialog.c:348
 msgid "Applications"
 msgstr "Приложения"
 
-#: src/tileflip-dialog.c:337
+#: src/tileflip-dialog.c:353
 msgid "e.g. Gimp, Steam"
 msgstr "напр. Gimp, Steam"
 
-#: src/tileflip-dialog.c:339
+#: src/tileflip-dialog.c:355
 msgid ""
 "Windows of these applications are never tiled. Enter the application name "
 "(case doesn't matter), separated by commas. Example: gimp, steam"
@@ -109,15 +109,15 @@ msgstr ""
 "Окна этих приложений никогда не упорядочиваются. Введите название приложения "
 "(регистр не важен), через запятую. Пример: gimp, steam"
 
-#: src/tileflip-dialog.c:357
+#: src/tileflip-dialog.c:373
 msgid "Never tile"
 msgstr "Никогда не упорядочивать"
 
-#: src/tileflip-dialog.c:360
+#: src/tileflip-dialog.c:376
 msgid "Shortcut"
 msgstr "Быстрая клавиша"
 
-#: src/tileflip-dialog.c:367
+#: src/tileflip-dialog.c:383
 msgid ""
 "Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". Leave "
 "empty to disable."
@@ -125,22 +125,22 @@ msgstr ""
 "Глобальная быстрая клавиша для переключения мозаики, напр. "
 "\"<Control><Alt>t\". Оставьте пустым для отключения."
 
-#: src/tileflip-dialog.c:373
+#: src/tileflip-dialog.c:389
 msgid "Toggle shortcut"
 msgstr "Клавиша переключения"
 
-#: src/tileflip-dialog.c:394
+#: src/tileflip-dialog.c:407
+msgid "TileFlip Preferences"
+msgstr "Параметры TileFlip"
+
+#: src/tileflip-dialog.c:410
 msgid "_Close"
 msgstr "_Закрыть"
 
 #: src/tileflip-plugin.c:366
 #, c-format
-msgid ""
-"TileFlip: tiling is disabled for workspace %d (enable it in Properties → "
-"Workspaces)"
-msgstr ""
-"TileFlip: мозаика отключена для рабочего места %d (включите её в Свойствах → "
-"Рабочие места)"
+msgid "TileFlip: tiling is disabled for workspace %d"
+msgstr "TileFlip: мозаика отключена для рабочей области %d"
 
 #~ msgid "Side by side (horizontal)"
 #~ msgstr "Рядом (горизонтально)"

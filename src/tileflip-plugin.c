@@ -363,8 +363,7 @@ tileflip_plugin_toggled (GtkToggleButton *button,
           tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_NORMAL);
 
           tooltip = g_strdup_printf (
-              _("TileFlip: tiling is disabled for workspace %d "
-                "(enable it in Properties → Workspaces)"),
+              _("TileFlip: tiling is disabled for workspace %d"),
               tileflip->active_workspace + 1);
           gtk_widget_set_tooltip_text (tileflip->button, tooltip);
           g_free (tooltip);
