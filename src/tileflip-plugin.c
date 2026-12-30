@@ -12,6 +12,7 @@
 #include <gtk/gtk.h>
 #include <libxfce4panel/libxfce4panel.h>
 #include <xfconf/xfconf.h>
+#include <glib/gi18n-lib.h>
 #include <X11/Xlib.h>
 #include <gdk/gdkx.h>
 
@@ -331,8 +332,8 @@ tileflip_plugin_toggled (GtkToggleButton *button,
           tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_NORMAL);
 
           tooltip = g_strdup_printf (
-              "TileFlip: tiling is disabled for workspace %d "
-              "(enable it in Properties → Workspaces)",
+              _("TileFlip: tiling is disabled for workspace %d "
+                "(enable it in Properties → Workspaces)"),
               tileflip->active_workspace + 1);
           gtk_widget_set_tooltip_text (tileflip->button, tooltip);
           g_free (tooltip);
@@ -434,6 +435,11 @@ tileflip_plugin_construct (XfcePanelPlugin *panel_plugin)
 
   tileflip->panel_plugin = panel_plugin;
   tileflip->state        = tileflip_state_new ();
+
+  /* Internationalization: bind the plugin's translation domain. */
+  bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
+  bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
+  textdomain (GETTEXT_PACKAGE);
 
   /* Preferences: the plugin's own xfconf channel (native XFCE mechanism). */
   tileflip->channel = xfce_panel_plugin_xfconf_channel_new (panel_plugin);

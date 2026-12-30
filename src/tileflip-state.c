@@ -7,6 +7,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#define WNCK_I_KNOW_THIS_IS_UNSTABLE
+#include <glib/gi18n-lib.h>
+
 #include "tileflip-state.h"
 
 struct _TileflipState
@@ -126,7 +129,7 @@ gchar *
 tileflip_mode_tooltip (TileflipMode mode)
 {
   if (mode == TILEFLIP_MODE_TILING)
-    return g_strdup ("TileFlip: tiling enabled - click to restore normal windows");
+    return g_strdup (_("TileFlip: tiling enabled - click to restore normal windows"));
 
-  return g_strdup ("TileFlip: tiling disabled - click to tile windows");
+  return g_strdup (_("TileFlip: tiling disabled - click to tile windows"));
 }

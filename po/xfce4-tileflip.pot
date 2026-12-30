@@ -1,0 +1,109 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the xfce4-tileflip package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-tileflip\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-30 16:23+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/tileflip-state.c:132
+msgid "TileFlip: tiling enabled - click to restore normal windows"
+msgstr ""
+
+#: src/tileflip-state.c:134
+msgid "TileFlip: tiling disabled - click to tile windows"
+msgstr ""
+
+#: src/tileflip-dialog.c:186
+msgid "Layout"
+msgstr ""
+
+#: src/tileflip-dialog.c:191
+msgid "Automatic"
+msgstr ""
+
+#: src/tileflip-dialog.c:193
+msgid "Master + stack"
+msgstr ""
+
+#: src/tileflip-dialog.c:195
+msgid "Grid"
+msgstr ""
+
+#: src/tileflip-dialog.c:199
+msgid "Arrangement"
+msgstr ""
+
+#: src/tileflip-dialog.c:207
+msgid "Spacing (px)"
+msgstr ""
+
+#: src/tileflip-dialog.c:210
+msgid "Behaviour"
+msgstr ""
+
+#: src/tileflip-dialog.c:221
+msgid "Tile new windows automatically"
+msgstr ""
+
+#: src/tileflip-dialog.c:226
+msgid "Leave untiled"
+msgstr ""
+
+#: src/tileflip-dialog.c:228
+msgid "Tile them too"
+msgstr ""
+
+#: src/tileflip-dialog.c:233
+msgid "Maximized windows"
+msgstr ""
+
+#: src/tileflip-dialog.c:236
+msgid "Applications"
+msgstr ""
+
+#: src/tileflip-dialog.c:241
+msgid "e.g. Gimp, Steam"
+msgstr ""
+
+#: src/tileflip-dialog.c:243
+msgid ""
+"Windows of these applications are never tiled. Enter the application name "
+"(case doesn't matter), separated by commas. Example: gimp, steam"
+msgstr ""
+
+#: src/tileflip-dialog.c:261
+msgid "Never tile"
+msgstr ""
+
+#: src/tileflip-dialog.c:264
+msgid "Shortcut"
+msgstr ""
+
+#: src/tileflip-dialog.c:271
+msgid ""
+"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". Leave "
+"empty to disable."
+msgstr ""
+
+#: src/tileflip-dialog.c:277
+msgid "Toggle shortcut"
+msgstr ""
+
+#: src/tileflip-plugin.c:335
+#, c-format
+msgid ""
+"TileFlip: tiling is disabled for workspace %d (enable it in Properties → "
+"Workspaces)"
+msgstr ""

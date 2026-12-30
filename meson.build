@@ -11,6 +11,15 @@ project(
   ],
 )
 
+# Translation domain: the gettext catalog the plugin installs.
+gettext_package = 'xfce4-tileflip'
+localedir = get_option('prefix') / get_option('datadir') / 'locale'
+add_project_arguments(
+  '-DGETTEXT_PACKAGE="' + gettext_package + '"',
+  '-DLOCALEDIR="' + localedir + '"',
+  language: 'c',
+)
+
 # --- Dependencies (from the installed XFCE 4.20 panel SDK) ---
 glib_dep          = dependency('glib-2.0',          version: '>= 2.50')
 gtk_dep           = dependency('gtk+-3.0',          version: '>= 3.22')
@@ -29,6 +38,7 @@ plugin_datadir = get_option('datadir') / 'xfce4' / 'panel' / 'plugins'
 
 subdir('src')
 subdir('data')
+subdir('po')
 subdir('tools')
 
 if get_option('tests')

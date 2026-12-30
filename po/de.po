@@ -1,0 +1,114 @@
+# German translation of xfce4-tileflip.
+# Copyright (c) 2026 The TileFlip authors
+# This file is distributed under the same license as the package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-tileflip 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-30 16:10+0100\n"
+"PO-Revision-Date: 2026-12-30 16:10+0100\n"
+"Last-Translator: Elena FRISON\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/tileflip-state.c
+msgid "TileFlip: tiling enabled - click to restore normal windows"
+msgstr "TileFlip: Kacheln aktiviert — klicken, um Fenster wiederherzustellen"
+
+#: src/tileflip-state.c
+msgid "TileFlip: tiling disabled - click to tile windows"
+msgstr "TileFlip: Kacheln deaktiviert — klicken, um Fenster anzuordnen"
+
+#: src/tileflip-dialog.c
+msgid "Layout"
+msgstr "Layout"
+
+#: src/tileflip-dialog.c
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: src/tileflip-dialog.c
+msgid "Master + stack"
+msgstr "Master + Stapel"
+
+#: src/tileflip-dialog.c
+msgid "Grid"
+msgstr "Raster"
+
+#: src/tileflip-dialog.c
+msgid "Arrangement"
+msgstr "Anordnung"
+
+#: src/tileflip-dialog.c
+msgid "Spacing (px)"
+msgstr "Abstand (px)"
+
+#: src/tileflip-dialog.c
+msgid "Behaviour"
+msgstr "Verhalten"
+
+#: src/tileflip-dialog.c
+msgid "Tile new windows automatically"
+msgstr "Neue Fenster automatisch anordnen"
+
+#: src/tileflip-dialog.c
+msgid "Leave untiled"
+msgstr "Nicht anordnen"
+
+#: src/tileflip-dialog.c
+msgid "Tile them too"
+msgstr "Auch anordnen"
+
+#: src/tileflip-dialog.c
+msgid "Maximized windows"
+msgstr "Maximierte Fenster"
+
+#: src/tileflip-dialog.c
+msgid "Applications"
+msgstr "Anwendungen"
+
+#: src/tileflip-dialog.c
+msgid "e.g. Gimp, Steam"
+msgstr "z. B. Gimp, Steam"
+
+#: src/tileflip-dialog.c
+msgid ""
+"Windows of these applications are never tiled. Enter the application name "
+"(case doesn't matter), separated by commas. Example: gimp, steam"
+msgstr ""
+"Fenster dieser Anwendungen werden nie angeordnet. Geben Sie den "
+"Anwendungsnamen ein (Groß-/Kleinschreibung egal), durch Kommas getrennt. "
+"Beispiel: gimp, steam"
+
+#: src/tileflip-dialog.c
+msgid "Never tile"
+msgstr "Nie anordnen"
+
+#: src/tileflip-dialog.c
+msgid "Shortcut"
+msgstr "Tastenkürzel"
+
+#: src/tileflip-dialog.c
+msgid ""
+"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". "
+"Leave empty to disable."
+msgstr ""
+"Globales Tastenkürzel zum Umschalten der Anordnung, z. B. \"<Control><Alt>t\". "
+"Leer lassen zum Deaktivieren."
+
+#: src/tileflip-dialog.c
+msgid "Toggle shortcut"
+msgstr "Kürzel zum Umschalten"
+
+#: src/tileflip-plugin.c
+msgid ""
+"TileFlip: tiling is disabled for workspace %d "
+"(enable it in Properties → Workspaces)"
+msgstr ""
+"TileFlip: Anordnung ist für Arbeitsfläche %d deaktiviert "
+"(in Eigenschaften → Arbeitsflächen aktivieren)"

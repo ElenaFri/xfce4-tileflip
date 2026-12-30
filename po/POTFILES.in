@@ -1,0 +1,4 @@
+# List of source files containing translatable strings.
+src/tileflip-state.c
+src/tileflip-dialog.c
+src/tileflip-plugin.c

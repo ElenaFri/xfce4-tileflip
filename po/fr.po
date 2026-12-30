@@ -1,0 +1,114 @@
+# French translation of xfce4-tileflip.
+# Copyright (c) 2026 The TileFlip authors
+# This file is distributed under the same license as the package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-tileflip 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-30 16:10+0100\n"
+"PO-Revision-Date: 2026-12-30 16:10+0100\n"
+"Last-Translator: Elena FRISON\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: src/tileflip-state.c
+msgid "TileFlip: tiling enabled - click to restore normal windows"
+msgstr "TileFlip : tiling activé — cliquer pour restaurer les fenêtres normales"
+
+#: src/tileflip-state.c
+msgid "TileFlip: tiling disabled - click to tile windows"
+msgstr "TileFlip : tiling désactivé — cliquer pour tuiler les fenêtres"
+
+#: src/tileflip-dialog.c
+msgid "Layout"
+msgstr "Disposition"
+
+#: src/tileflip-dialog.c
+msgid "Automatic"
+msgstr "Automatique"
+
+#: src/tileflip-dialog.c
+msgid "Master + stack"
+msgstr "Maître + pile"
+
+#: src/tileflip-dialog.c
+msgid "Grid"
+msgstr "Grille"
+
+#: src/tileflip-dialog.c
+msgid "Arrangement"
+msgstr "Arrangement"
+
+#: src/tileflip-dialog.c
+msgid "Spacing (px)"
+msgstr "Espacement (px)"
+
+#: src/tileflip-dialog.c
+msgid "Behaviour"
+msgstr "Comportement"
+
+#: src/tileflip-dialog.c
+msgid "Tile new windows automatically"
+msgstr "Tuiler automatiquement les nouvelles fenêtres"
+
+#: src/tileflip-dialog.c
+msgid "Leave untiled"
+msgstr "Laisser non tuilée"
+
+#: src/tileflip-dialog.c
+msgid "Tile them too"
+msgstr "La tuiler aussi"
+
+#: src/tiledialog.c
+msgid "Maximized windows"
+msgstr "Fenêtres maximisées"
+
+#: src/tileflip-dialog.c
+msgid "Applications"
+msgstr "Applications"
+
+#: src/tileflip-dialog.c
+msgid "e.g. Gimp, Steam"
+msgstr "ex. Gimp, Steam"
+
+#: src/tileflip-dialog.c
+msgid ""
+"Windows of these applications are never tiled. Enter the application "
+"name (case doesn't matter), separated by commas. Example: gimp, steam"
+msgstr ""
+"Les fenêtres de ces applications ne sont jamais tuilées. Saisir le nom "
+"de l'application (la casse n'a pas d'importance), séparé par des "
+"virgules. Exemple : gimp, steam"
+
+#: src/tileflip-dialog.c
+msgid "Never tile"
+msgstr "Ne jamais tuiler"
+
+#: src/tileflip-dialog.c
+msgid "Shortcut"
+msgstr "Raccourci"
+
+#: src/tileflip-dialog.c
+msgid "Toggle shortcut"
+msgstr "Raccourci de bascule"
+
+#: src/tileflip-dialog.c
+msgid ""
+"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". "
+"Leave empty to disable."
+msgstr ""
+"Raccourci clavier global pour basculer le tiling, ex. « <Control><Alt>t ». "
+"Laisser vide pour désactiver."
+
+#: src/tileflip-plugin.c
+msgid ""
+"TileFlip: tiling is disabled for workspace %d "
+"(enable it in Properties → Workspaces)"
+msgstr ""
+"TileFlip : le tiling est désactivé pour l'espace de travail %d "
+"(l'activer dans Propriétés → Espaces de travail)"

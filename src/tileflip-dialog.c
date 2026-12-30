@@ -14,6 +14,7 @@
 #include <gtk/gtk.h>
 #include <libxfce4panel/libxfce4panel.h>
 #include <xfconf/xfconf.h>
+#include <glib/gi18n-lib.h>
 
 #include "tileflip-config.h"
 #include "tileflip-dialog.h"
@@ -182,20 +183,20 @@ build_general_page (XfconfChannel *channel,
   gtk_box_pack_start (GTK_BOX (box), grid, FALSE, TRUE, 0);
 
   /* ---- Layout ---- */
-  gtk_grid_attach (GTK_GRID (grid), section_header ("Layout"),
+  gtk_grid_attach (GTK_GRID (grid), section_header (_("Layout")),
                    0, row++, 2, 1);
 
   page->strategy = gtk_combo_box_text_new ();
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
-                                  "Automatic");
+                                  _("Automatic"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
-                                  "Master + stack");
+                                  _("Master + stack"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
-                                  "Grid");
+                                  _("Grid"));
   gtk_combo_box_set_active (GTK_COMBO_BOX (page->strategy), config->strategy);
   g_signal_connect (page->strategy, "changed",
                     G_CALLBACK (strategy_changed), page);
-  labelled_row (GTK_GRID (grid), row++, "Arrangement", page->strategy);
+  labelled_row (GTK_GRID (grid), row++, _("Arrangement"), page->strategy);
 
   page->gap = gtk_spin_button_new_with_range (0, 200, 1);
   gtk_spin_button_set_value (GTK_SPIN_BUTTON (page->gap), config->gap);
@@ -203,10 +204,10 @@ build_general_page (XfconfChannel *channel,
                           g_strdup (tileflip_config_prop_name ("gap")), g_free);
   g_signal_connect (page->gap, "value-changed",
                     G_CALLBACK (spin_changed), page);
-  labelled_row (GTK_GRID (grid), row++, "Spacing (px)", page->gap);
+  labelled_row (GTK_GRID (grid), row++, _("Spacing (px)"), page->gap);
 
   /* ---- Behaviour ---- */
-  gtk_grid_attach (GTK_GRID (grid), section_header ("Behaviour"),
+  gtk_grid_attach (GTK_GRID (grid), section_header (_("Behaviour")),
                    0, row++, 2, 1);
 
   page->auto_integrate = gtk_switch_new ();
@@ -217,30 +218,30 @@ build_general_page (XfconfChannel *channel,
   g_signal_connect (page->auto_integrate, "notify::active",
                     G_CALLBACK (switch_changed), page);
   labelled_row (GTK_GRID (grid), row++,
-                "Tile new windows automatically",
+                _("Tile new windows automatically"),
                 page->auto_integrate);
 
   page->maximized = gtk_combo_box_text_new ();
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->maximized),
-                                  "Leave untiled");
+                                  _("Leave untiled"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->maximized),
-                                  "Tile them too");
+                                  _("Tile them too"));
   gtk_combo_box_set_active (GTK_COMBO_BOX (page->maximized),
                             config->maximized_policy);
   g_signal_connect (page->maximized, "changed",
                     G_CALLBACK (maximized_changed), page);
-  labelled_row (GTK_GRID (grid), row++, "Maximized windows", page->maximized);
+  labelled_row (GTK_GRID (grid), row++, _("Maximized windows"), page->maximized);
 
   /* ---- Applications ---- */
-  gtk_grid_attach (GTK_GRID (grid), section_header ("Applications"),
+  gtk_grid_attach (GTK_GRID (grid), section_header (_("Applications")),
                    0, row++, 2, 1);
 
   page->excluded = gtk_entry_new ();
   gtk_entry_set_placeholder_text (GTK_ENTRY (page->excluded),
-                                  "e.g. Gimp, Steam");
+                                  _("e.g. Gimp, Steam"));
   gtk_widget_set_tooltip_text (page->excluded,
-      "Windows of these applications are never tiled. Enter the application "
-      "name (case doesn't matter), separated by commas. Example: gimp, steam");
+      _("Windows of these applications are never tiled. Enter the application "
+        "name (case doesn't matter), separated by commas. Example: gimp, steam"));
   {
     GString *text = g_string_new ("");
     guint    i;
@@ -257,23 +258,23 @@ build_general_page (XfconfChannel *channel,
   }
   g_signal_connect (page->excluded, "changed",
                     G_CALLBACK (excluded_changed), page);
-  labelled_row (GTK_GRID (grid), row++, "Never tile", page->excluded);
+  labelled_row (GTK_GRID (grid), row++, _("Never tile"), page->excluded);
 
   /* ---- Shortcut ---- */
-  gtk_grid_attach (GTK_GRID (grid), section_header ("Shortcut"),
+  gtk_grid_attach (GTK_GRID (grid), section_header (_("Shortcut")),
                    0, row++, 2, 1);
 
   page->shortcut = gtk_entry_new ();
   gtk_entry_set_placeholder_text (GTK_ENTRY (page->shortcut),
                                    "<Control><Alt>t");
   gtk_widget_set_tooltip_text (page->shortcut,
-      "Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". "
-      "Leave empty to disable.");
+      _("Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". "
+        "Leave empty to disable."));
   if (config->shortcut != NULL)
     gtk_entry_set_text (GTK_ENTRY (page->shortcut), config->shortcut);
   g_signal_connect (page->shortcut, "changed",
                     G_CALLBACK (shortcut_changed), page);
-  labelled_row (GTK_GRID (grid), row++, "Toggle shortcut", page->shortcut);
+  labelled_row (GTK_GRID (grid), row++, _("Toggle shortcut"), page->shortcut);
 
   gtk_widget_show_all (box);
   return box;
