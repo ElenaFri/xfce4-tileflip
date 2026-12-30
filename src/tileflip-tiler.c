@@ -589,7 +589,25 @@ add_window (TileflipTiler *tiler,
 {
   guint         n = tiler->current->placed->len;
   TileflipRect  new_rect;
+  gboolean      was_maximized = FALSE;
+  WnckWindow   *wnck_window;
   guint         i;
+
+  /* MAXIMIZED_TILE: the integration is fake unless the newcomer is
+   * unmaximized first — the geometry request below is a silent no-op on
+   * a maximized window. The wait is bounded (3 s, as at activation). */
+  wnck_window = tileflip_window_list_find_wnck (tiler->list, xid);
+  if (wnck_window != NULL && wnck_window_is_maximized (wnck_window)
+      && tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_TILE)
+    {
+      GArray *one = g_array_new (FALSE, FALSE, sizeof (gulong));
+
+      was_maximized = TRUE;
+      wnck_window_unmaximize (wnck_window);
+      g_array_append_val (one, xid);
+      wait_unmaximized (tiler->list, one);
+      g_array_unref (one);
+    }
 
   if (n == 0)
     {
@@ -640,20 +658,19 @@ add_window (TileflipTiler *tiler,
   /* Remember where the newcomer came from, for the final restore. */
   if (!saved_contains (tiler, xid))
     {
-      WnckWindow  *wnck_window = tileflip_window_list_find_wnck (tiler->list, xid);
       SavedWindow  saved;
 
       saved.xid = xid;
       saved.rect.x = saved.rect.y = saved.rect.width = saved.rect.height = 0;
-      saved.was_maximized = FALSE;
+      saved.was_maximized = was_maximized;
+
+      if (wnck_window == NULL)
+        wnck_window = tileflip_window_list_find_wnck (tiler->list, xid);
 
       if (wnck_window != NULL)
-        {
-          wnck_window_get_geometry (wnck_window,
-                                    &saved.rect.x, &saved.rect.y,
-                                    &saved.rect.width, &saved.rect.height);
-          saved.was_maximized = wnck_window_is_maximized (wnck_window);
-        }
+        wnck_window_get_geometry (wnck_window,
+                                  &saved.rect.x, &saved.rect.y,
+                                  &saved.rect.width, &saved.rect.height);
 
       g_array_append_val (tiler->current->saved, saved);
     }
@@ -1264,14 +1281,65 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
   /*
    * Remembered layout: if this workspace was tiled before (and restored),
    * re-apply the previous arrangement — manual adjustments included —
-   * instead of computing a new one.
+   * instead of computing a new one. The preferences still apply: windows
+   * that became ineligible leave the model, and maximized windows are
+   * unmaximized under the TILE policy — a geometry request is a silent
+   * no-op on a maximized window.
    */
   if (tiler->current->placed->len > 0)
     {
       Display *xdisplay = gdk_x11_get_default_xdisplay ();
-      guint i;
+      GArray  *maximized = g_array_new (FALSE, FALSE, sizeof (gulong));
+      guint    i;
 
-      /* Save the current (original) geometries as the new originals. */
+      /* 1. Drop the windows that are no longer eligible: closed, excluded,
+       * minimized or maximized under RELEASE, moved to another workspace.
+       * Their space goes to a neighbour, as during the live reconciliation.
+       * MINIMIZED_KEEP windows stay in the model untouched. */
+      {
+        const gint active_workspace = tiler->current->number;
+
+        for (i = tiler->current->placed->len; i-- > 0; )
+          {
+            gulong                xid = g_array_index (tiler->current->placed,
+                                                        PlacedWindow, i).xid;
+            const TileflipWindow *record = find_record (tiler, xid);
+
+            if (record_eligible (tiler, record, active_workspace))
+              continue;
+
+            if (record != NULL && record->minimized
+                && tiler->config->minimized_policy == TILEFLIP_MINIMIZED_KEEP)
+              continue;
+
+            remove_placed_window (tiler, i);
+          }
+      }
+
+      /* 2. MAXIMIZED_TILE: unmaximize before applying the remembered
+       * rectangles, and wait for the window manager to confirm. */
+      if (tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_TILE)
+        {
+          for (i = 0; i < tiler->current->placed->len; i++)
+            {
+              gulong      xid = g_array_index (tiler->current->placed,
+                                                PlacedWindow, i).xid;
+              WnckWindow *wnck_window;
+
+              wnck_window = tileflip_window_list_find_wnck (tiler->list, xid);
+              if (wnck_window != NULL && wnck_window_is_maximized (wnck_window))
+                {
+                  wnck_window_unmaximize (wnck_window);
+                  g_array_append_val (maximized, xid);
+                }
+            }
+
+          if (maximized->len > 0)
+            wait_unmaximized (tiler->list, maximized);
+        }
+
+      /* 3. Save the current (original) geometries — now floating for the
+       * windows just unmaximized — with their original maximized state. */
       g_array_set_size (tiler->current->saved, 0);
 
       for (i = 0; i < tiler->current->placed->len; i++)
@@ -1280,37 +1348,41 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
                                                   PlacedWindow, i);
           SavedWindow  saved;
           WnckWindow   *wnck_window;
+          guint         k;
 
-          /* Drop entries for windows that closed since the last cycle. */
           wnck_window = tileflip_window_list_find_wnck (tiler->list,
                                                           placed->xid);
           if (wnck_window == NULL)
-            {
-              g_array_remove_index (tiler->current->placed, i);
-              i--;
-              continue;
-            }
+            continue;
 
-          /* Save the current (original) geometry. */
           saved.xid = placed->xid;
           saved.rect.x = saved.rect.y = 0;
           saved.rect.width = saved.rect.height = 0;
           saved.was_maximized = FALSE;
+
+          for (k = 0; k < maximized->len; k++)
+            {
+              if (g_array_index (maximized, gulong, k) == saved.xid)
+                saved.was_maximized = TRUE;
+            }
+
           wnck_window_get_geometry (wnck_window,
                                     &saved.rect.x, &saved.rect.y,
                                     &saved.rect.width, &saved.rect.height);
           g_array_append_val (tiler->current->saved, saved);
         }
 
-      /* Apply the remembered arrangement. */
+      /* 4. Apply the remembered arrangement. */
       for (i = 0; i < tiler->current->placed->len; i++)
         {
           const PlacedWindow *placed = &g_array_index (tiler->current->placed,
-                                                      PlacedWindow, i);
+                                                        PlacedWindow, i);
           apply_geometry (tiler, placed->xid, &placed->rect);
         }
 
       XFlush (xdisplay);
+
+      g_array_unref (maximized);
 
       tiler->current->tiled = TRUE;
       start_monitoring (tiler);
@@ -1350,29 +1422,23 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
 
   candidates = collect_candidates (tiler->list, active_workspace);
 
-  /* Under the TILE policy, maximized windows are unmaximized first, so
-   * the wait for the WM applies here too. */
-  if (tiler->config->maximized_policy == TILEFLIP_MAXIMIZED_TILE)
-    {
-      GArray *maximized = g_array_new (FALSE, FALSE, sizeof (gulong));
+  /* The preferences apply at activation too, not only during the live
+   * reconciliation: excluded classes, dialogs, and maximized windows under
+   * the RELEASE policy never enter a fresh layout. */
+  {
+    GArray *eligible = g_array_new (FALSE, FALSE, sizeof (gulong));
 
-      for (i = 0; i < candidates->len; i++)
-        {
-          gulong      xid = g_array_index (candidates, gulong, i);
-          WnckWindow *wnck_window = tileflip_window_list_find_wnck (tiler->list, xid);
+    for (i = 0; i < candidates->len; i++)
+      {
+        gulong xid = g_array_index (candidates, gulong, i);
 
-          if (wnck_window != NULL && wnck_window_is_maximized (wnck_window))
-            {
-              wnck_window_unmaximize (wnck_window);
-              g_array_append_val (maximized, xid);
-            }
-        }
+        if (record_eligible (tiler, find_record (tiler, xid), active_workspace))
+          g_array_append_val (eligible, xid);
+      }
 
-      if (maximized->len > 0)
-        wait_unmaximized (tiler->list, maximized);
-
-      g_array_unref (maximized);
-    }
+    g_array_unref (candidates);
+    candidates = eligible;
+  }
 
   /* The layout must respect every window: use the largest minimum. */
   for (i = 0; i < candidates->len; i++)
@@ -1550,6 +1616,12 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
       wnck_window = tileflip_window_list_find_wnck (tiler->list, saved->xid);
       if (wnck_window == NULL)
         continue;
+
+      /* A window the user maximized while tiled is still maximized now;
+      * the geometry request below would be a silent no-op on it.
+      * Unmaximize first so the original floating geometry sticks. */
+      if (!saved->was_maximized && wnck_window_is_maximized (wnck_window))
+        wnck_window_unmaximize (wnck_window);
 
       wnck_window_set_geometry (wnck_window,
                                 WNCK_WINDOW_GRAVITY_STATIC,

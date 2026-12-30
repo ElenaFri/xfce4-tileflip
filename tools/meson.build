@@ -101,6 +101,15 @@ tileflip_dialog_probe = executable(
 # XTest, and detect passive key grabs on the root window.
 xtst_dep = dependency('xtst')
 
+# Verification driver for the maximized-window policies (fresh,
+# remembered and release paths).
+tileflip_maximized_demo = executable(
+  'tileflip-maximized-demo',
+  'tileflip-maximized-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
 tileflip_key = executable(
   'tileflip-key',
   'tileflip-key.c',
