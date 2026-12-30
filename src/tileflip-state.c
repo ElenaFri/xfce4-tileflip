@@ -99,8 +99,8 @@ const gchar *
 tileflip_mode_icon_name (TileflipMode mode)
 {
   return (mode == TILEFLIP_MODE_TILING)
-           ? "view-grid-symbolic"      /* tiling ON  */
-           : "view-restore-symbolic";  /* tiling OFF */
+           ? "view-grid-symbolic"      /* tiling ON  : a grid of tiles */
+           : "view-restore-symbolic";  /* tiling OFF : windows normal */
 }
 
 /**

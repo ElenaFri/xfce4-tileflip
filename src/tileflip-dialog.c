@@ -239,9 +239,8 @@ build_general_page (XfconfChannel *channel,
   gtk_entry_set_placeholder_text (GTK_ENTRY (page->excluded),
                                   "e.g. Gimp, Steam");
   gtk_widget_set_tooltip_text (page->excluded,
-      "Windows of these applications are never tiled. Use the application "
-      "name as shown in the taskbar (e.g. \"Gimp\", \"Steam\", \"Firefox\"). "
-      "Separate multiple entries with commas.");
+      "Windows of these applications are never tiled. Enter the application "
+      "name (case doesn't matter), separated by commas. Example: gimp, steam");
   {
     GString *text = g_string_new ("");
     guint    i;

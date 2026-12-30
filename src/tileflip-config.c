@@ -98,6 +98,22 @@ tileflip_config_sanitize (TileflipConfig *config)
                               TILEFLIP_MIN_DIMENSION_FLOOR, 2000);
 }
 
+/* Case-insensitive comparison of two class names, with whitespace
+ * trimmed from the stored entry (the user may type "  Gimp  "). Both
+ * arguments are validated non-NULL by the callers. */
+static gboolean
+class_name_equal (const gchar *stored,
+                  const gchar *queried)
+{
+  gsize len = strlen (stored);
+
+  while (len > 0 && g_ascii_isspace (stored[len - 1]))
+    len--;
+
+  return g_ascii_strncasecmp (stored, queried, len) == 0
+         && strlen (queried) == len;
+}
+
 gboolean
 tileflip_config_excludes_class (const TileflipConfig *config,
                                 const gchar          *wm_class)
@@ -109,8 +125,8 @@ tileflip_config_excludes_class (const TileflipConfig *config,
 
   for (i = 0; i < config->excluded_classes->len; i++)
     {
-      if (g_strcmp0 (g_ptr_array_index (config->excluded_classes, i),
-                     wm_class) == 0)
+      if (class_name_equal (g_ptr_array_index (config->excluded_classes, i),
+                            wm_class))
         return TRUE;
     }
 
@@ -127,7 +143,10 @@ tileflip_config_add_excluded (TileflipConfig *config,
   if (tileflip_config_excludes_class (config, wm_class))
     return;
 
-  g_ptr_array_add (config->excluded_classes, g_strdup (wm_class));
+  /* Store trimmed: the dialog and xfconf are both cleaner without
+   * stray spaces. */
+  g_ptr_array_add (config->excluded_classes,
+                   g_strstrip (g_strdup (wm_class)));
 }
 
 TileflipLayoutStrategy

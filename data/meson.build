@@ -1,7 +1,10 @@
+# The plugin uses standard GTK/Adwaita icon names (view-grid-symbolic,
+# window-new-symbolic) that are present in every theme, light and dark.
+# No custom icon installation needed.
+
 desktop_conf = configuration_data()
 desktop_conf.set('MODULE', 'tileflip')
 
-# Produce tileflip.desktop and install it where the "Add New Items" dialog scans.
 configure_file(
   input: 'tileflip.desktop.in',
   output: 'tileflip.desktop',

@@ -240,6 +240,54 @@ test_prop_name_guards (void)
   g_test_assert_expected_messages ();
 }
 
+/* Class matching is case-insensitive: the user typed "gimp", the
+ * application reports "Gimp" — it matches. The stored form is the one
+ * the user entered. */
+static void
+test_excluded_classes_case_insensitive (void)
+{
+  TileflipConfig *config = tileflip_config_new ();
+
+  tileflip_config_add_excluded (config, "Gimp");
+
+  g_assert_true (tileflip_config_excludes_class (config, "gimp"));
+  g_assert_true (tileflip_config_excludes_class (config, "GIMP"));
+  g_assert_true (tileflip_config_excludes_class (config, "Gimp"));
+  g_assert_true (tileflip_config_excludes_class (config, "gImP"));
+
+  tileflip_config_free (config);
+}
+
+/* Adding "Gimp" then "gimp" does not duplicate: the matching is
+ * case-insensitive for deduplication too. */
+static void
+test_excluded_no_duplicates_case (void)
+{
+  TileflipConfig *config = tileflip_config_new ();
+
+  tileflip_config_add_excluded (config, "Steam");
+  tileflip_config_add_excluded (config, "steam");
+  tileflip_config_add_excluded (config, "STEAM");
+
+  g_assert_cmpuint (config->excluded_classes->len, ==, 1);
+
+  tileflip_config_free (config);
+}
+
+/* Trailing whitespace in the exclusion entry does not break the match. */
+static void
+test_excluded_trimmed (void)
+{
+  TileflipConfig *config = tileflip_config_new ();
+
+  tileflip_config_add_excluded (config, "  Gimp  ");
+
+  g_assert_cmpuint (config->excluded_classes->len, ==, 1);
+  g_assert_true (tileflip_config_excludes_class (config, "Gimp"));
+
+  tileflip_config_free (config);
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -251,6 +299,9 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/config/sanitize", test_sanitize);
   g_test_add_func ("/tileflip/config/excluded-classes", test_excluded_classes);
   g_test_add_func ("/tileflip/config/excluded-no-duplicates", test_excluded_no_duplicates);
+  g_test_add_func ("/tileflip/config/excluded-case-insensitive", test_excluded_classes_case_insensitive);
+  g_test_add_func ("/tileflip/config/excluded-no-duplicates-case", test_excluded_no_duplicates_case);
+  g_test_add_func ("/tileflip/config/excluded-trimmed", test_excluded_trimmed);
   g_test_add_func ("/tileflip/config/workspace-strategy", test_workspace_strategy);
   g_test_add_func ("/tileflip/config/prop-names", test_prop_names);
   g_test_add_func ("/tileflip/config/contract-guards", test_contract_guards);
