@@ -73,6 +73,14 @@ tileflip_memory_demo = executable(
   install: false,
 )
 
+# One-shot diagnostic: what our EXACT discovery construction sees.
+tileflip_wnck_probe = executable(
+  'tileflip-wnck-probe',
+  'tileflip-wnck-probe.c',
+  dependencies: tileflip_discovery_dep,
+  install: false,
+)
+
 # One-shot diagnostics for the xfconf integration. Development only:
 # each reproduces one layer of the panel plugin's persistence path.
 tileflip_init_probe = executable(
@@ -214,6 +222,42 @@ tileflip_gap_demo = executable(
 tileflip_gapresize_demo = executable(
   'tileflip-gapresize-demo',
   'tileflip-gapresize-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Demonstration driver for the README video (floating -> tile -> drag
+# -> restore, with pauses).
+tileflip_showcase = executable(
+  'tileflip-showcase',
+  'tileflip-showcase.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# The demo video driver: floating → tile → drag (cursor follows) →
+# restore, with pauses sized for a screen recording.
+tileflip_video = executable(
+  'tileflip-video',
+  'tileflip-video.c',
+  dependencies: [tileflip_engine_dep, gtk_dep, x11_dep, xtst_dep],
+  install: false,
+)
+
+# One-shot diagnostic: animate an edge drag on one window — the cursor
+# follows the dragged edge, like a real user (screen recordings).
+tileflip_drag = executable(
+  'tileflip-drag',
+  'tileflip-drag.c',
+  dependencies: [gtk_dep, libwnck_dep, x11_dep, xtst_dep],
+  install: false,
+)
+
+# Reproduction driver: a floating CSD window dragged while tiled, then
+# restored — must come back to its exact original geometry.
+tileflip_csddrag_demo = executable(
+  'tileflip-csddrag-demo',
+  'tileflip-csddrag-demo.c',
   dependencies: tileflip_engine_dep,
   install: false,
 )
