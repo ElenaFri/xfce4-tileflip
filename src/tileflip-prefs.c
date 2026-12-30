@@ -30,15 +30,18 @@ tileflip_prefs_load_config (XfconfChannel *channel,
 
   config->strategy = xfconf_channel_get_int (
       channel, tileflip_config_prop_name ("layout"),
-      TILEFLIP_LAYOUT_COLUMNS);
+      TILEFLIP_LAYOUT_SPLIT);
+  config->orientation = xfconf_channel_get_int (
+      channel, tileflip_config_prop_name ("orientation"),
+      TILEFLIP_ORIENTATION_HORIZONTAL);
   config->gap = xfconf_channel_get_int (
       channel, tileflip_config_prop_name ("gap"), 0);
   config->margin = xfconf_channel_get_int (
       channel, tileflip_config_prop_name ("margin"), 0);
   config->min_width = xfconf_channel_get_int (
-      channel, tileflip_config_prop_name ("min-width"), 400);
+      channel, tileflip_config_prop_name ("min-width"), 300);
   config->min_height = xfconf_channel_get_int (
-      channel, tileflip_config_prop_name ("min-height"), 300);
+      channel, tileflip_config_prop_name ("min-height"), 200);
   config->auto_integrate = xfconf_channel_get_bool (
       channel, tileflip_config_prop_name ("auto-integrate"), TRUE);
   config->exclude_dialogs = xfconf_channel_get_bool (
@@ -96,6 +99,8 @@ tileflip_prefs_save_config (XfconfChannel *channel,
 
   name = tileflip_config_prop_name ("layout");
   xfconf_channel_set_int (channel, name, config->strategy);
+  name = tileflip_config_prop_name ("orientation");
+  xfconf_channel_set_int (channel, name, config->orientation);
   name = tileflip_config_prop_name ("gap");
   xfconf_channel_set_int (channel, name, config->gap);
   name = tileflip_config_prop_name ("margin");
@@ -155,7 +160,10 @@ tileflip_prefs_load_workspace (XfconfChannel *channel,
       channel, tileflip_workspace_prop_name (number, "enabled"), TRUE);
   workspace->strategy = xfconf_channel_get_int (
       channel, tileflip_workspace_prop_name (number, "layout"),
-      TILEFLIP_LAYOUT_ADAPTIVE);
+      TILEFLIP_LAYOUT_SPLIT);
+  workspace->orientation = xfconf_channel_get_int (
+      channel, tileflip_workspace_prop_name (number, "orientation"),
+      TILEFLIP_ORIENTATION_HORIZONTAL);
 
   return workspace;
 }
@@ -174,4 +182,7 @@ tileflip_prefs_save_workspace (XfconfChannel               *channel,
   xfconf_channel_set_int (
       channel, tileflip_workspace_prop_name (number, "layout"),
       workspace->strategy);
+  xfconf_channel_set_int (
+      channel, tileflip_workspace_prop_name (number, "orientation"),
+      workspace->orientation);
 }

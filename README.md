@@ -4,7 +4,7 @@
 
 A lightweight native XFCE panel plugin for dynamic window tiling.
 
-<img src="docs/screenshots/bord.png" alt="TileFlip on panel board" width="600">
+![TileFlip on panel board](docs/screenshots/bord.png)
 
 Click the button: the windows of the current workspace are arranged in a
 non-overlapping layout. Click again: every window returns to its exact

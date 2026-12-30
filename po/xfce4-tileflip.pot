@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-tileflip\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 16:23+0100\n"
+"POT-Creation-Date: 2026-12-30 19:58+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -25,83 +25,109 @@ msgstr ""
 msgid "TileFlip: tiling disabled - click to tile windows"
 msgstr ""
 
-#: src/tileflip-dialog.c:186
+#: src/tileflip-dialog.c:248
 msgid "Layout"
 msgstr ""
 
-#: src/tileflip-dialog.c:191
-msgid "Automatic"
+#: src/tileflip-dialog.c:267
+msgid "Equal split"
 msgstr ""
 
-#: src/tileflip-dialog.c:193
+#: src/tileflip-dialog.c:269
 msgid "Master + stack"
 msgstr ""
 
-#: src/tileflip-dialog.c:195
+#: src/tileflip-dialog.c:271
 msgid "Grid"
 msgstr ""
 
-#: src/tileflip-dialog.c:199
+#: src/tileflip-dialog.c:277
+msgid "Arrangement (this workspace)"
+msgstr ""
+
+#: src/tileflip-dialog.c:278
 msgid "Arrangement"
 msgstr ""
 
-#: src/tileflip-dialog.c:207
+#: src/tileflip-dialog.c:284
+msgid "Horizontal (side by side)"
+msgstr ""
+
+#: src/tileflip-dialog.c:286
+msgid "Vertical (stacked)"
+msgstr ""
+
+#: src/tileflip-dialog.c:291
+msgid ""
+"The direction the windows run: it sets the split direction and the master "
+"side. The grid ignores it."
+msgstr ""
+
+#: src/tileflip-dialog.c:295
+msgid "Direction"
+msgstr ""
+
+#: src/tileflip-dialog.c:303
 msgid "Spacing (px)"
 msgstr ""
 
-#: src/tileflip-dialog.c:210
+#: src/tileflip-dialog.c:306
 msgid "Behaviour"
 msgstr ""
 
-#: src/tileflip-dialog.c:221
+#: src/tileflip-dialog.c:317
 msgid "Tile new windows automatically"
 msgstr ""
 
-#: src/tileflip-dialog.c:226
+#: src/tileflip-dialog.c:322
 msgid "Leave untiled"
 msgstr ""
 
-#: src/tileflip-dialog.c:228
+#: src/tileflip-dialog.c:324
 msgid "Tile them too"
 msgstr ""
 
-#: src/tileflip-dialog.c:233
+#: src/tileflip-dialog.c:329
 msgid "Maximized windows"
 msgstr ""
 
-#: src/tileflip-dialog.c:236
+#: src/tileflip-dialog.c:332
 msgid "Applications"
 msgstr ""
 
-#: src/tileflip-dialog.c:241
+#: src/tileflip-dialog.c:337
 msgid "e.g. Gimp, Steam"
 msgstr ""
 
-#: src/tileflip-dialog.c:243
+#: src/tileflip-dialog.c:339
 msgid ""
 "Windows of these applications are never tiled. Enter the application name "
 "(case doesn't matter), separated by commas. Example: gimp, steam"
 msgstr ""
 
-#: src/tileflip-dialog.c:261
+#: src/tileflip-dialog.c:357
 msgid "Never tile"
 msgstr ""
 
-#: src/tileflip-dialog.c:264
+#: src/tileflip-dialog.c:360
 msgid "Shortcut"
 msgstr ""
 
-#: src/tileflip-dialog.c:271
+#: src/tileflip-dialog.c:367
 msgid ""
 "Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". Leave "
 "empty to disable."
 msgstr ""
 
-#: src/tileflip-dialog.c:277
+#: src/tileflip-dialog.c:373
 msgid "Toggle shortcut"
 msgstr ""
 
-#: src/tileflip-plugin.c:335
+#: src/tileflip-dialog.c:394
+msgid "_Close"
+msgstr ""
+
+#: src/tileflip-plugin.c:366
 #, c-format
 msgid ""
 "TileFlip: tiling is disabled for workspace %d (enable it in Properties → "

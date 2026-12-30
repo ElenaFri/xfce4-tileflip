@@ -53,6 +53,29 @@ main (gint argc, gchar *argv[])
           continue;
         }
 
+      /* --min WxH sets a minimum size hint, like gedit's 677x326. */
+      if (g_strcmp0 (arg, "--min") == 0 && i + 1 < argc)
+        {
+          GdkGeometry geometry;
+          gchar *end = NULL;
+          long min_width = strtol (argv[i + 1], &end, 10);
+
+          if (min_width > 0 && end != NULL && *end == 'x')
+            {
+              long min_height = strtol (end + 1, NULL, 10);
+
+              if (min_height > 0)
+                {
+                  geometry.min_width = (gint) min_width;
+                  geometry.min_height = (gint) min_height;
+                  gtk_window_set_geometry_hints (GTK_WINDOW (window), NULL,
+                                                 &geometry, GDK_HINT_MIN_SIZE);
+                }
+            }
+          i++;
+          continue;
+        }
+
       {
         GdkGeometry geometry;
         gchar *end = NULL;

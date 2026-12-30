@@ -49,6 +49,10 @@ struct _PlacedWindow
 {
   gulong        xid;
   TileflipRect  rect;
+  glong         frame_ext[4]; /* _GTK_FRAME_EXTENTS compensated at the last
+                                 apply; a change means a CSD window toggled
+                                 its shadow (e.g. after unmaximizing) and the
+                                 slot must be re-filled. G_MININT = unset. */
 };
 
 /* Interactive supervision: reconcile once the user's drag has settled
@@ -66,10 +70,16 @@ typedef struct _TileflipWorkspaceState TileflipWorkspaceState;
 
 struct _TileflipWorkspaceState
 {
-  gint         number;    /* workspace this state belongs to */
-  GArray      *saved;     /* SavedWindow: originals to restore */
-  GArray      *placed;    /* PlacedWindow: the live layout model */
-  gboolean     tiled;     /* tiling active on this workspace */
+  gint                    number;    /* workspace this state belongs to */
+  GArray                 *saved;     /* SavedWindow: originals to restore */
+  GArray                 *placed;    /* PlacedWindow: the live layout model */
+  gboolean                tiled;     /* tiling active on this workspace */
+  TileflipLayoutStrategy  strategy;  /* arrangement type captured for THIS
+                                        workspace at tile time */
+  TileflipOrientation     orientation; /* direction captured likewise, so a
+                                        later relayout keeps this workspace's
+                                        own arrangement even when another
+                                        workspace is tiled differently */
 };
 
 struct _TileflipTiler
@@ -818,6 +828,7 @@ add_window (TileflipTiler *tiler,
 
     placed.xid = xid;
     placed.rect = new_rect;
+    placed.frame_ext[0] = G_MININT; /* unset: the first reconcile fills it */
     g_array_append_val (tiler->current->placed, placed);
   }
 
@@ -927,6 +938,48 @@ workarea_changed (TileflipTiler *tiler)
 }
 
 /*
+/*
+ * Computes the layout for the current workspace's arrangement, falling
+ * back to the adaptive 2D layout when the chosen one cannot fit every
+ * window at its minimum size. A vertical split of many windows, say, can
+ * be infeasible on a short workarea (each row below the tallest window's
+ * minimum height); rather than refuse to tile at all, the engine lays the
+ * windows out in a grid that does fit. Returns FALSE only when even the
+ * adaptive layout is infeasible.
+ */
+static gboolean
+compute_current_layout (TileflipTiler *tiler,
+                        guint          n,
+                        gint           min_width,
+                        gint           min_height,
+                        TileflipRect  *rects)
+{
+  if (tileflip_layout_compute_full (&tiler->workarea, n,
+                                    tiler->current->strategy,
+                                    tiler->current->orientation,
+                                    tiler->config->gap,
+                                    tiler->config->margin,
+                                    min_width, min_height,
+                                    rects, &tiler->layout))
+    return TRUE;
+
+  if (tiler->current->strategy == TILEFLIP_LAYOUT_ADAPTIVE)
+    return FALSE;
+
+  if (g_getenv ("TILEFLIP_DEBUG") != NULL)
+    g_printerr ("TileFlip [debug]: %u windows do not fit the chosen "
+                "arrangement; falling back to the adaptive layout\n", n);
+
+  return tileflip_layout_compute_full (&tiler->workarea, n,
+                                      TILEFLIP_LAYOUT_ADAPTIVE,
+                                      tiler->current->orientation,
+                                      tiler->config->gap,
+                                      tiler->config->margin,
+                                      min_width, min_height,
+                                      rects, &tiler->layout);
+}
+
+/*
  * Full relayout after a screen, monitor or panel change. Manual
  * adjustments are lost — unavoidable when the available area itself
  * changed. The original geometries are NOT re-saved: the final restore
@@ -957,12 +1010,8 @@ relayout (TileflipTiler *tiler)
 
   rects = g_new (TileflipRect, n);
 
-  if (!tileflip_layout_compute_full (&tiler->workarea, n,
-                                     tiler->config->strategy,
-                                     tiler->config->gap,
-                                     tiler->config->margin,
-                                     tiler->min_width, tiler->min_height,
-                                     rects, &tiler->layout))
+  if (!compute_current_layout (tiler, n, tiler->min_width, tiler->min_height,
+                               rects))
     {
       g_warning ("TileFlip: no layout for %u windows after the workarea "
                  "changed; keeping the current layout", n);
@@ -1105,6 +1154,36 @@ reconcile_now (TileflipTiler *tiler)
       read_visible_geometry (wnck_window, placed->xid, &actual[i]);
 
       pending_clear_landed (tiler, placed->xid, &actual[i]);
+
+      /*
+       * A CSD window toggles its invisible shadow when it stops being
+       * maximized: the extents go from 0 to non-zero AFTER we applied the
+       * slot, so the visible content ends up smaller than its slot (a
+       * margin on the shadowed sides). Detect the extents change and
+       * re-apply — set_visible_geometry now expands by the current shadow
+       * so the visible content fills the slot. The extents are stable for
+       * a floating window, so this never fights a user resize (that leaves
+       * the extents untouched). */
+      {
+        glong ext[4];
+
+        gtk_frame_extents (gdk_x11_get_default_xdisplay (), placed->xid, ext);
+
+        if (placed->frame_ext[0] != ext[0] || placed->frame_ext[1] != ext[1]
+            || placed->frame_ext[2] != ext[2] || placed->frame_ext[3] != ext[3])
+          {
+            placed->frame_ext[0] = ext[0];
+            placed->frame_ext[1] = ext[1];
+            placed->frame_ext[2] = ext[2];
+            placed->frame_ext[3] = ext[3];
+
+            if (!model_rect_equal (&actual[i], &placed->rect))
+              {
+                set_visible_geometry (wnck_window, placed->xid, &placed->rect);
+                continue; /* re-applied: judge it settled next pass */
+              }
+          }
+      }
 
       /* A window the user took out of the normal flow is left alone;
        * the configurable policies decide which ones. */
@@ -1364,6 +1443,8 @@ workspace_state_get (TileflipTiler *tiler,
       state->saved = g_array_new (FALSE, FALSE, sizeof (SavedWindow));
       state->placed = g_array_new (FALSE, FALSE, sizeof (PlacedWindow));
       state->tiled = FALSE;
+      state->strategy = tiler->config->strategy;
+      state->orientation = tiler->config->orientation;
 
       g_hash_table_insert (tiler->workspaces,
                            GINT_TO_POINTER (number), state);
@@ -1459,6 +1540,57 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
     return TRUE;
 
   /*
+   * Capture the arrangement for THIS workspace: a later relayout (and the
+   * fresh layout below) uses the workspace's own orientation, not whatever
+   * another workspace was last tiled with. When the user changed the
+   * arrangement since this workspace was last tiled, the remembered layout
+   * belongs to the old orientation: discard it so the new one takes
+   * effect (an explicit arrangement change outranks the layout memory).
+   */
+  if (tiler->current->placed->len > 0
+      && (tiler->current->strategy != tiler->config->strategy
+          || tiler->current->orientation != tiler->config->orientation))
+    g_array_set_size (tiler->current->placed, 0);
+
+  tiler->current->strategy = tiler->config->strategy;
+  tiler->current->orientation = tiler->config->orientation;
+
+  /*
+   * The remembered layout is only reused when it still covers every window
+   * that should be tiled. If one became eligible since it was last tiled
+   * (a maximized window unmaximized under the TILE policy, a window opened
+   * while the workspace was untiled, the maximized policy changed), reusing
+   * the remembered rectangles would leave it out, and the live
+   * reconciliation would then squeeze it in as a half-split — smaller than
+   * its neighbours. Recompute a fresh, equal layout in that case.
+   */
+  if (tiler->current->placed->len > 0)
+    {
+      GArray  *candidates = collect_candidates (tiler->list,
+                                                tiler->current->number);
+      gboolean complete = TRUE;
+      guint    i;
+
+      for (i = 0; i < candidates->len; i++)
+        {
+          gulong xid = g_array_index (candidates, gulong, i);
+
+          if (record_eligible (tiler, find_record (tiler, xid),
+                               tiler->current->number)
+              && !placed_contains (tiler, xid))
+            {
+              complete = FALSE;
+              break;
+            }
+        }
+
+      g_array_unref (candidates);
+
+      if (!complete)
+        g_array_set_size (tiler->current->placed, 0);
+    }
+
+  /*
    * Remembered layout: if this workspace was tiled before (and restored),
    * re-apply the previous arrangement — manual adjustments included —
    * instead of computing a new one. The preferences still apply: windows
@@ -1552,11 +1684,15 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
           g_array_append_val (tiler->current->saved, saved);
         }
 
-      /* 4. Apply the remembered arrangement. */
+      /* 4. Apply the remembered arrangement. The CSD shadow may have
+       * changed since this layout was last live (a window maximized then
+       * unmaximized): mark the extents unset so the first reconcile
+       * re-fills the slot. */
       for (i = 0; i < tiler->current->placed->len; i++)
         {
-          const PlacedWindow *placed = &g_array_index (tiler->current->placed,
-                                                        PlacedWindow, i);
+          PlacedWindow *placed = &g_array_index (tiler->current->placed,
+                                                 PlacedWindow, i);
+          placed->frame_ext[0] = G_MININT;
           apply_geometry (tiler, placed->xid, &placed->rect);
         }
 
@@ -1642,12 +1778,8 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
 
   rects = g_new (TileflipRect, candidates->len);
 
-  if (!tileflip_layout_compute_full (&tiler->workarea, candidates->len,
-                                     tiler->config->strategy,
-                                     tiler->config->gap,
-                                     tiler->config->margin,
-                                     min_width, min_height,
-                                     rects, &tiler->layout))
+  if (!compute_current_layout (tiler, candidates->len, min_width, min_height,
+                               rects))
     {
       g_set_error (error, TILEFLIP_TILER_ERROR,
                    TILEFLIP_TILER_ERROR_INFEASIBLE,
@@ -1741,6 +1873,7 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
 
       placed.xid = g_array_index (candidates, gulong, i);
       placed.rect = rects[i];
+      placed.frame_ext[0] = G_MININT; /* unset: the first reconcile fills it */
       g_array_append_val (tiler->current->placed, placed);
     }
 

@@ -17,10 +17,13 @@
 
 G_BEGIN_DECLS
 
-/* The dialog itself: instant apply, the XFCE convention. */
+/* The dialog itself: instant apply, the XFCE convention. @workspace is the
+ * workspace whose arrangement the dialog edits (per-workspace orientation),
+ * or -1 for the general default. */
 GtkWidget *tileflip_dialog_new (gpointer         panel_plugin,
                                 gpointer         channel,
-                                TileflipConfig  *config);
+                                TileflipConfig  *config,
+                                gint             workspace);
 
 G_END_DECLS
 

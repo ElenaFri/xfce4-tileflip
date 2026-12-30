@@ -110,6 +110,33 @@ tileflip_maximized_demo = executable(
   install: false,
 )
 
+# Reproduction driver: a maximized CSD window (Zed/Brave) tiled must fill
+# its slot once its shadow re-appears (no side margins).
+tileflip_csdmax_demo = executable(
+  'tileflip-csdmax-demo',
+  'tileflip-csdmax-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Verification driver: an infeasible chosen arrangement falls back to the
+# adaptive layout instead of refusing to tile.
+tileflip_fallback_demo = executable(
+  'tileflip-fallback-demo',
+  'tileflip-fallback-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Reproduction driver: a maximized window in an equal split must get an
+# equal slot, not a smaller leftover (the Zed case).
+tileflip_maxsplit_demo = executable(
+  'tileflip-maxsplit-demo',
+  'tileflip-maxsplit-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
 # Verification driver for the "tiling fills the workarea" contract:
 # a hint-constrained window keeps its constrained size, the neighbours
 # absorb the freed space.
@@ -117,6 +144,24 @@ tileflip_fill_demo = executable(
   'tileflip-fill-demo',
   'tileflip-fill-demo.c',
   dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Verification driver for the Columns/Rows arrangements (horizontal vs
+# vertical), the dialog's layout orientations.
+tileflip_orientation_demo = executable(
+  'tileflip-orientation-demo',
+  'tileflip-orientation-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)
+
+# Verification driver for PER-WORKSPACE orientation (each workspace keeps
+# its own horizontal/vertical arrangement, persisted in xfconf).
+tileflip_ws_orientation_demo = executable(
+  'tileflip-ws-orientation-demo',
+  'tileflip-ws-orientation-demo.c',
+  dependencies: [tileflip_engine_dep, tileflip_prefs_dep],
   install: false,
 )
 

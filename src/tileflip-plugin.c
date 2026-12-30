@@ -169,6 +169,35 @@ tileflip_plugin_apply_config (TileflipPlugin *tileflip)
     tileflip_tiler_set_config (tileflip->tiler, tileflip->config);
 }
 
+/*
+ * Builds the effective engine config for the workspace the user is on:
+ * the global preferences, but with the per-workspace arrangement (both
+ * its type and its direction) so each workspace can tile independently.
+ * Applied right before tiling that workspace.
+ */
+static void
+tileflip_plugin_apply_workspace_strategy (TileflipPlugin *tileflip)
+{
+  TileflipWorkspaceConfig *workspace;
+  TileflipConfig          *effective;
+
+  if (tileflip->tiler == NULL || tileflip->active_workspace < 0)
+    return;
+
+  workspace = tileflip_prefs_load_workspace (tileflip->channel,
+                                             tileflip->active_workspace);
+  effective = tileflip_config_copy (tileflip->config);
+  effective->strategy = tileflip_workspace_strategy (tileflip->config,
+                                                     workspace);
+  effective->orientation = tileflip_workspace_orientation (tileflip->config,
+                                                           workspace);
+
+  tileflip_tiler_set_config (tileflip->tiler, effective);
+
+  tileflip_config_free (effective);
+  tileflip_workspace_config_free (workspace);
+}
+
 /* Reacts to any change of the preferences in xfconf (the dialog, another
  * instance, or xfconf-query from a terminal). */
 static void
@@ -349,6 +378,9 @@ tileflip_plugin_toggled (GtkToggleButton *button,
       tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_TILING);
       tileflip_plugin_update_appearance (tileflip);
 
+      /* This workspace's own arrangement (horizontal/vertical/...). */
+      tileflip_plugin_apply_workspace_strategy (tileflip);
+
       if (!tileflip_tiler_tile (tileflip->tiler, &error))
         {
           g_warning ("TileFlip: tiling failed: %s", error->message);
@@ -404,8 +436,12 @@ tileflip_plugin_configure (XfcePanelPlugin *panel_plugin,
   if (tileflip->channel != NULL)
     tileflip_prefs_load_config (tileflip->channel, tileflip->config);
 
+  /* The arrangement is per-workspace: the dialog edits the orientation of
+   * the workspace the user is currently on. */
+  tileflip->active_workspace = tileflip_plugin_current_workspace (tileflip);
+
   dialog = tileflip_dialog_new (panel_plugin, tileflip->channel,
-                                tileflip->config);
+                                tileflip->config, tileflip->active_workspace);
 
   g_signal_connect_swapped (dialog, "delete-event",
                             G_CALLBACK (gtk_widget_destroy), dialog);

@@ -19,13 +19,19 @@
 static TileflipConfig *
 tilefill_config_init (TileflipConfig *config)
 {
-  /* Side by side is the concrete, predictable default now that the dialog
-   * no longer offers an "automatic" mode. */
-  config->strategy = TILEFLIP_LAYOUT_COLUMNS;
+  /* An equal split, running horizontally, is the concrete and predictable
+   * default now that the dialog no longer offers an "automatic" mode.
+   * Arrangement type and direction are two independent settings. */
+  config->strategy = TILEFLIP_LAYOUT_SPLIT;
+  config->orientation = TILEFLIP_ORIENTATION_HORIZONTAL;
   config->gap = 0;
   config->margin = 0;
-  config->min_width = 400;
-  config->min_height = 300;
+  /* A permissive floor: windows' own WM_NORMAL_HINTS minimums are the real
+   * constraint, so keep this low enough that a vertical split of several
+   * windows stays feasible (300px tall windows blocked a 4-way stack on a
+   * 1170px workarea). */
+  config->min_width = 300;
+  config->min_height = 200;
   config->auto_integrate = TRUE;
   config->exclude_dialogs = TRUE;
   config->maximized_policy = TILEFLIP_MAXIMIZED_RELEASE;
@@ -54,6 +60,7 @@ tileflip_config_copy (const TileflipConfig *config)
   copy = tileflip_config_new ();
 
   copy->strategy = config->strategy;
+  copy->orientation = config->orientation;
   copy->gap = config->gap;
   copy->margin = config->margin;
   copy->min_width = config->min_width;
@@ -151,14 +158,30 @@ tileflip_config_add_excluded (TileflipConfig *config,
                    g_strstrip (g_strdup (wm_class)));
 }
 
+/*
+ * The arrangement a workspace tiles with: its own explicit setting when a
+ * per-workspace config is given, the general preference otherwise, and a
+ * safe default when neither is available. Type and direction resolve the
+ * same way through two independent helpers.
+ */
 TileflipLayoutStrategy
 tileflip_workspace_strategy (const TileflipConfig          *config,
                             const TileflipWorkspaceConfig   *workspace)
 {
-  if (workspace != NULL && workspace->strategy != TILEFLIP_LAYOUT_ADAPTIVE)
+  if (workspace != NULL)
     return workspace->strategy;
 
-  return config != NULL ? config->strategy : TILEFLIP_LAYOUT_ADAPTIVE;
+  return config != NULL ? config->strategy : TILEFLIP_LAYOUT_SPLIT;
+}
+
+TileflipOrientation
+tileflip_workspace_orientation (const TileflipConfig          *config,
+                               const TileflipWorkspaceConfig  *workspace)
+{
+  if (workspace != NULL)
+    return workspace->orientation;
+
+  return config != NULL ? config->orientation : TILEFLIP_ORIENTATION_HORIZONTAL;
 }
 
 TileflipWorkspaceConfig *
@@ -167,7 +190,8 @@ tileflip_workspace_config_new (void)
   TileflipWorkspaceConfig *workspace = g_new0 (TileflipWorkspaceConfig, 1);
 
   workspace->enabled = TRUE;
-  workspace->strategy = TILEFLIP_LAYOUT_ADAPTIVE;
+  workspace->strategy = TILEFLIP_LAYOUT_SPLIT;
+  workspace->orientation = TILEFLIP_ORIENTATION_HORIZONTAL;
 
   return workspace;
 }

@@ -23,11 +23,12 @@ test_defaults (void)
 {
   TileflipConfig *config = tileflip_config_new ();
 
-  g_assert_cmpint (config->strategy, ==, TILEFLIP_LAYOUT_COLUMNS);
+  g_assert_cmpint (config->strategy, ==, TILEFLIP_LAYOUT_SPLIT);
+  g_assert_cmpint (config->orientation, ==, TILEFLIP_ORIENTATION_HORIZONTAL);
   g_assert_cmpint (config->gap, ==, 0);
   g_assert_cmpint (config->margin, ==, 0);
-  g_assert_cmpint (config->min_width, ==, 400);
-  g_assert_cmpint (config->min_height, ==, 300);
+  g_assert_cmpint (config->min_width, ==, 300);
+  g_assert_cmpint (config->min_height, ==, 200);
   g_assert_true (config->auto_integrate);
   g_assert_true (config->exclude_dialogs);
   g_assert_cmpint (config->maximized_policy, ==, TILEFLIP_MAXIMIZED_RELEASE);
@@ -47,12 +48,16 @@ test_copy_is_deep (void)
   TileflipConfig *copy;
 
   config->shortcut = g_strdup ("<Control><Alt>t");
+  config->strategy = TILEFLIP_LAYOUT_GRID;
+  config->orientation = TILEFLIP_ORIENTATION_VERTICAL;
   tileflip_config_add_excluded (config, "Gimp");
 
   copy = tileflip_config_copy (config);
   tileflip_config_free (config);
 
   g_assert_cmpstr (copy->shortcut, ==, "<Control><Alt>t");
+  g_assert_cmpint (copy->strategy, ==, TILEFLIP_LAYOUT_GRID);
+  g_assert_cmpint (copy->orientation, ==, TILEFLIP_ORIENTATION_VERTICAL);
   g_assert_cmpuint (copy->excluded_classes->len, ==, 1);
   g_assert_cmpstr (g_ptr_array_index (copy->excluded_classes, 0), ==, "Gimp");
 
@@ -125,7 +130,8 @@ test_excluded_no_duplicates (void)
   tileflip_config_free (config);
 }
 
-/* Per-workspace strategy: override when set, general otherwise. */
+/* Per-workspace arrangement: each workspace keeps its own type and
+ * direction, independent of the general preference. */
 static void
 test_workspace_strategy (void)
 {
@@ -133,19 +139,26 @@ test_workspace_strategy (void)
   TileflipWorkspaceConfig *workspace;
 
   config->strategy = TILEFLIP_LAYOUT_MASTER_STACK;
+  config->orientation = TILEFLIP_ORIENTATION_VERTICAL;
 
   workspace = tileflip_workspace_config_new ();
   g_assert_cmpint (workspace->enabled, ==, TRUE);
-  g_assert_cmpint (workspace->strategy, ==, TILEFLIP_LAYOUT_ADAPTIVE);
+  g_assert_cmpint (workspace->strategy, ==, TILEFLIP_LAYOUT_SPLIT);
+  g_assert_cmpint (workspace->orientation, ==, TILEFLIP_ORIENTATION_HORIZONTAL);
 
-  /* No override: the general preference applies. */
+  /* A workspace config carries its own settings (not the general ones). */
   g_assert_cmpint (tileflip_workspace_strategy (config, workspace),
-                   ==, TILEFLIP_LAYOUT_MASTER_STACK);
+                   ==, TILEFLIP_LAYOUT_SPLIT);
+  g_assert_cmpint (tileflip_workspace_orientation (config, workspace),
+                   ==, TILEFLIP_ORIENTATION_HORIZONTAL);
 
-  /* Override: the workspace wins. */
+  /* The workspace sets its own type and direction independently. */
   workspace->strategy = TILEFLIP_LAYOUT_GRID;
+  workspace->orientation = TILEFLIP_ORIENTATION_VERTICAL;
   g_assert_cmpint (tileflip_workspace_strategy (config, workspace),
                    ==, TILEFLIP_LAYOUT_GRID);
+  g_assert_cmpint (tileflip_workspace_orientation (config, workspace),
+                   ==, TILEFLIP_ORIENTATION_VERTICAL);
 
   tileflip_workspace_config_free (workspace);
   tileflip_config_free (config);
@@ -185,15 +198,21 @@ test_contract_guards (void)
   g_assert_false (tileflip_config_excludes_class (NULL, "Gimp"));
   tileflip_config_add_excluded (NULL, "Gimp");
 
-  /* The strategy resolution without a workspace falls back to the
-   * general preference (now side-by-side by default); without a config
-   * it falls back to the internal ADAPTIVE baseline. */
+  /* Without a workspace the resolution falls back to the general
+   * preference; a workspace config carries its own; neither falls back to
+   * the safe defaults. The orientation resolves the same way. */
   g_assert_cmpint (tileflip_workspace_strategy (config, NULL),
-                   ==, TILEFLIP_LAYOUT_COLUMNS);
+                   ==, TILEFLIP_LAYOUT_SPLIT);
   g_assert_cmpint (tileflip_workspace_strategy (NULL, ws),
-                   ==, TILEFLIP_LAYOUT_ADAPTIVE);
+                   ==, TILEFLIP_LAYOUT_SPLIT);
   g_assert_cmpint (tileflip_workspace_strategy (NULL, NULL),
-                   ==, TILEFLIP_LAYOUT_ADAPTIVE);
+                   ==, TILEFLIP_LAYOUT_SPLIT);
+  g_assert_cmpint (tileflip_workspace_orientation (config, NULL),
+                   ==, TILEFLIP_ORIENTATION_HORIZONTAL);
+  g_assert_cmpint (tileflip_workspace_orientation (NULL, ws),
+                   ==, TILEFLIP_ORIENTATION_HORIZONTAL);
+  g_assert_cmpint (tileflip_workspace_orientation (NULL, NULL),
+                   ==, TILEFLIP_ORIENTATION_HORIZONTAL);
 
   tileflip_workspace_config_free (NULL);
   tileflip_workspace_config_free (ws);

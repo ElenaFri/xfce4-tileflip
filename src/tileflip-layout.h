@@ -71,7 +71,11 @@ gboolean tileflip_layout_compute (const TileflipRect   *area,
 /*
  * Computes the layout with all the configurable preferences.
  *
- * @strategy: how windows are arranged (see #TileflipLayoutStrategy).
+ * @strategy: the arrangement type (see #TileflipLayoutStrategy).
+ * @orientation: the direction, an independent axis (see
+ *   #TileflipOrientation). It steers the %TILEFLIP_LAYOUT_SPLIT direction
+ *   and the %TILEFLIP_LAYOUT_MASTER_STACK master side; the grid and the
+ *   adaptive baseline ignore it.
  * @gap: pixels of free space between the tiled windows (and between the
  *   windows and the margin boundary), 0 for the compact historical look.
  * @margin: pixels of free space kept around the workarea before layout.
@@ -87,6 +91,7 @@ gboolean tileflip_layout_compute (const TileflipRect   *area,
 gboolean tileflip_layout_compute_full (const TileflipRect      *area,
                                        guint                    n_windows,
                                        TileflipLayoutStrategy   strategy,
+                                       TileflipOrientation      orientation,
                                        gint                     gap,
                                        gint                     margin,
                                        gint                     min_width,

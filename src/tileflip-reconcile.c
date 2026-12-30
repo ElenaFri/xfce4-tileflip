@@ -377,12 +377,18 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
     }
 
   /*
-   * 2. Area-boundary edges: the neighbours sharing the screen edge must
-   *    not detach from it. Instead the window re-anchors against the
-   *    boundary it could not reach, and the residue moves to the
-   *    interior where a neighbour absorbs it. The shifted lines only
-   *    ever make their neighbours gain space, so no minimum can be
-   *    violated and no slack is needed.
+   * 2. Area-boundary edges: a window sitting on the right or bottom
+   *    workarea boundary that the window manager landed short of it would
+   *    leave a strip no neighbour can take (the neighbours are on the
+   *    other side). Re-anchor the window against that boundary; its
+   *    interior edge then moves and the neighbour there absorbs the
+   *    residue. The shifted line only makes the neighbour gain space, so
+   *    no minimum can be violated and no slack is needed.
+   *
+   *    The left/top boundaries need no such handling: applications anchor
+   *    their content at the top-left, so a window on the left or top edge
+   *    keeps that edge in place and only its interior (right/bottom) edge
+   *    falls short — already absorbed by the interior shift above.
    */
   if (near (a.x + a.width, area->x + area->width)
       && !near (a.x, area->x)
@@ -399,20 +405,6 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
         }
     }
 
-  if (near (a.x, area->x)
-      && !near (a.x + a.width, area->x + area->width)
-      && rects[adopted].x > a.x)
-    {
-      gint line = rects[adopted].x + rects[adopted].width;
-
-      if (line < a.x + a.width)
-        {
-          shift_vertical_line (rects, n, adopted, line,
-                               area->x - line, out_changed);
-          rects[adopted].x = area->x;
-        }
-    }
-
   if (near (a.y + a.height, area->y + area->height)
       && !near (a.y, area->y)
       && rects[adopted].y + rects[adopted].height < a.y + a.height)
@@ -425,20 +417,6 @@ tileflip_reconcile_adopt (TileflipRect       *rects,
           shift_horizontal_line (rects, n, adopted, line, target - line,
                                  out_changed);
           rects[adopted].y = target;
-        }
-    }
-
-  if (near (a.y, area->y)
-      && !near (a.y + a.height, area->y + area->height)
-      && rects[adopted].y > a.y)
-    {
-      gint line = rects[adopted].y + rects[adopted].height;
-
-      if (line < a.y + a.height)
-        {
-          shift_horizontal_line (rects, n, adopted, line,
-                                  area->y - line, out_changed);
-          rects[adopted].y = area->y;
         }
     }
 

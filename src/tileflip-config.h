@@ -29,23 +29,42 @@ G_BEGIN_DECLS
  *   large area plus two stacked, 4 as a 2x2 grid, more as an adaptive
  *   grid). Not offered in the dialog; kept as the engine's neutral
  *   default and as the "follow the general preference" sentinel for the
- *   per-workspace override.
- * @TILEFLIP_LAYOUT_MASTER_STACK: one large "master" area on the left and
- *   the other windows stacked on the right, whatever their number.
- * @TILEFLIP_LAYOUT_GRID: a balanced grid for every window count.
- * @TILEFLIP_LAYOUT_COLUMNS: every window in a single row, side by side
- *   (horizontal arrangement).
- * @TILEFLIP_LAYOUT_ROWS: every window in a single column, stacked
- *   (vertical arrangement).
+ *   per-workspace override. Ignores the orientation.
+ * @TILEFLIP_LAYOUT_MASTER_STACK: one large "master" area plus the other
+ *   windows stacked next to it. The orientation decides the master side
+ *   (left for horizontal, top for vertical).
+ * @TILEFLIP_LAYOUT_GRID: a balanced grid for every window count. Ignores
+ *   the orientation.
+ * @TILEFLIP_LAYOUT_SPLIT: every window gets an equal share along one
+ *   axis — side by side when the orientation is horizontal, stacked when
+ *   it is vertical.
+ *
+ * The @strategy (WHAT the arrangement is) and the orientation (WHICH way
+ * it runs) are two independent settings; see #TileflipOrientation.
  */
 typedef enum
 {
   TILEFLIP_LAYOUT_ADAPTIVE = 0,
   TILEFLIP_LAYOUT_MASTER_STACK,
   TILEFLIP_LAYOUT_GRID,
-  TILEFLIP_LAYOUT_COLUMNS,
-  TILEFLIP_LAYOUT_ROWS
+  TILEFLIP_LAYOUT_SPLIT
 } TileflipLayoutStrategy;
+
+/**
+ * TileflipOrientation:
+ * @TILEFLIP_ORIENTATION_HORIZONTAL: windows run left to right (columns,
+ *   side by side); master-stack puts the master on the left. Default.
+ * @TILEFLIP_ORIENTATION_VERTICAL: windows run top to bottom (rows,
+ *   stacked); master-stack puts the master on top.
+ *
+ * A separate axis from #TileflipLayoutStrategy: it only sets the
+ *   direction, never the arrangement type.
+ */
+typedef enum
+{
+  TILEFLIP_ORIENTATION_HORIZONTAL = 0,
+  TILEFLIP_ORIENTATION_VERTICAL
+} TileflipOrientation;
 
 /**
  * TileflipMaximizedPolicy:
@@ -87,7 +106,8 @@ typedef struct _TileflipConfig TileflipConfig;
 
 struct _TileflipConfig
 {
-  TileflipLayoutStrategy   strategy;        /* layout for new/unknown workspaces */
+  TileflipLayoutStrategy   strategy;        /* arrangement type (what) */
+  TileflipOrientation      orientation;     /* direction (which way), independent */
   gint                     gap;             /* px between tiled windows, >= 0 */
   gint                     margin;          /* px around the workarea, >= 0 */
   gint                     min_width;       /* floor, WM hints can raise it */
@@ -104,17 +124,16 @@ struct _TileflipConfig
 /**
  * TileflipWorkspaceConfig:
  *
- * Per-workspace preferences. @strategy == %TILEFLIP_LAYOUT_ADAPTIVE does
- * not mean "adaptive layout": as a per-workspace override it means "follow
- * the general preference" — see tileflip_workspace_strategy().
+ * Per-workspace preferences. Each workspace keeps its own arrangement
+ * (type and direction) so it can tile independently of the others.
  */
 typedef struct _TileflipWorkspaceConfig TileflipWorkspaceConfig;
 
 struct _TileflipWorkspaceConfig
 {
-  gboolean               enabled;   /* tiling on/off for this workspace */
-  TileflipLayoutStrategy strategy; /* override, or TILEFLIP_LAYOUT_ADAPTIVE
-                                      to follow the general preference */
+  gboolean               enabled;     /* tiling on/off for this workspace */
+  TileflipLayoutStrategy strategy;    /* arrangement type for this workspace */
+  TileflipOrientation    orientation; /* direction for this workspace */
 };
 
 /* Lifecycle. */
@@ -132,10 +151,13 @@ void                    tileflip_config_add_excluded    (TileflipConfig         
                                                          const gchar              *wm_class);
 
 /*
- * The layout strategy to use on a workspace: the per-workspace override
- * when it is set, the general preference otherwise.
+ * The arrangement a workspace tiles with: the per-workspace setting when a
+ * workspace config is given, the general preference otherwise. Type and
+ * direction are independent and resolve through separate helpers.
  */
 TileflipLayoutStrategy  tileflip_workspace_strategy      (const TileflipConfig      *config,
+                                                          const TileflipWorkspaceConfig *workspace);
+TileflipOrientation     tileflip_workspace_orientation   (const TileflipConfig      *config,
                                                           const TileflipWorkspaceConfig *workspace);
 
 /* The workspace preferences for @number, or the defaults when unknown.
@@ -143,13 +165,11 @@ TileflipLayoutStrategy  tileflip_workspace_strategy      (const TileflipConfig  
 TileflipWorkspaceConfig *tileflip_workspace_config_new  (void);
 void                    tileflip_workspace_config_free (TileflipWorkspaceConfig *workspace);
 
-  void                    tileflip_workspace_config_free (TileflipWorkspaceConfig *workspace);
-
-  /* Property names used by the xfconf persistence layer, exposed so that
-   * the plugin and the verification tools agree on them. */
-  const gchar *tileflip_config_prop_name          (const gchar *leaf);
-  const gchar *tileflip_workspace_prop_name       (gint         number,
-                                                  const gchar *leaf);
+/* Property names used by the xfconf persistence layer, exposed so that
+ * the plugin and the verification tools agree on them. */
+const gchar            *tileflip_config_prop_name       (const gchar *leaf);
+const gchar            *tileflip_workspace_prop_name    (gint         number,
+                                                        const gchar *leaf);
 
 G_END_DECLS
 

@@ -276,6 +276,74 @@ test_adopt_constrained_reanchors_bottom (void)
 }
 
 /*
+ * The LEFT window is the constrained one: anchored at the left area edge,
+ * its interior right edge falls short. No re-anchoring is needed — the
+ * right neighbour simply grows left to absorb the freed space.
+ */
+static void
+test_adopt_left_window_neighbour_grows (void)
+{
+  TileflipRect rects[2];
+  TileflipRect actual;
+  gboolean changed[2] = { FALSE };
+
+  g_assert_true (tileflip_layout_compute (&THE_AREA, 2, MIN_W, MIN_H, rects, NULL));
+
+  /* The left window lands 20 px narrower; its left edge stays on the area
+   * boundary, its right (interior) edge falls short. */
+  actual = rects[0];
+  actual.width -= 20;
+
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 0, &actual, &THE_AREA, MIN_W, MIN_H,
+                                           changed));
+
+  /* The constrained window keeps its size, still anchored left. */
+  g_assert_cmpint (rects[0].x, ==, AREA_X);
+  g_assert_cmpint (rects[0].width, ==, 936 - 20);
+  /* The right neighbour grew left to the shared boundary: no gap. */
+  g_assert_cmpint (rects[1].x, ==, rects[0].x + rects[0].width);
+  g_assert_cmpint (rects[1].x + rects[1].width, ==, AREA_X + AREA_W);
+  g_assert_cmpint (rects[1].width, ==, 936 + 20);
+
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+  g_assert_true (changed[1]);
+}
+
+/*
+ * The TOP window is the constrained one in a stacked layout: its interior
+ * bottom edge falls short and the window below grows up to absorb it.
+ */
+static void
+test_adopt_top_window_neighbour_grows (void)
+{
+  TileflipRect rects[2];
+  TileflipRect actual;
+  gboolean changed[2] = { FALSE };
+
+  rects[0] = (TileflipRect) { .x = AREA_X, .y = AREA_Y,
+                             .width = AREA_W, .height = AREA_H / 2 };
+  rects[1] = (TileflipRect) { .x = AREA_X, .y = AREA_Y + AREA_H / 2,
+                             .width = AREA_W, .height = AREA_H - AREA_H / 2 };
+
+  /* The top window lands 18 px shorter; its bottom (interior) edge
+   * falls short. */
+  actual = rects[0];
+  actual.height -= 18;
+
+  g_assert_true (tileflip_reconcile_adopt (rects, 2, 0, &actual, &THE_AREA, MIN_W, MIN_H,
+                                           changed));
+
+  g_assert_cmpint (rects[0].y, ==, AREA_Y);
+  g_assert_cmpint (rects[0].height, ==, AREA_H / 2 - 18);
+  /* The bottom neighbour grew up to the shared boundary: no gap. */
+  g_assert_cmpint (rects[1].y, ==, rects[0].y + rects[0].height);
+  g_assert_cmpint (rects[1].y + rects[1].height, ==, AREA_Y + AREA_H);
+
+  g_assert_false (tileflip_rect_overlaps (&rects[0], &rects[1]));
+  g_assert_true (changed[1]);
+}
+
+/*
  * A window spanning the whole area width cannot re-anchor
  * horizontally: reality is adopted as-is, no neighbour is touched.
  */
@@ -1095,6 +1163,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/reconcile/resize-constrained-keeps-neighbour-attached", test_resize_constrained_keeps_neighbour_attached);
   g_test_add_func ("/tileflip/reconcile/adopt-reanchors-right", test_adopt_constrained_reanchors_right);
   g_test_add_func ("/tileflip/reconcile/adopt-reanchors-bottom", test_adopt_constrained_reanchors_bottom);
+  g_test_add_func ("/tileflip/reconcile/adopt-left-window-neighbour-grows", test_adopt_left_window_neighbour_grows);
+  g_test_add_func ("/tileflip/reconcile/adopt-top-window-neighbour-grows", test_adopt_top_window_neighbour_grows);
   g_test_add_func ("/tileflip/reconcile/adopt-full-width-keeps-reality", test_adopt_full_width_keeps_reality);
   g_test_add_func ("/tileflip/reconcile/resize-corner-drag", test_resize_corner_drag);
   g_test_add_func ("/tileflip/reconcile/resize-line-moves-whole-boundary", test_resize_line_moves_whole_boundary);

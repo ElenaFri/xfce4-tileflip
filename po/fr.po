@@ -6,109 +6,148 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-tileflip 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 16:10+0100\n"
+"POT-Creation-Date: 2026-12-30 19:58+0100\n"
 "PO-Revision-Date: 2026-12-30 16:10+0100\n"
 "Last-Translator: Elena FRISON\n"
+"Language-Team: fr\n"
 "Language: fr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Language-Team: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/tileflip-state.c
+#: src/tileflip-state.c:132
 msgid "TileFlip: tiling enabled - click to restore normal windows"
-msgstr "TileFlip : tiling activé — cliquer pour restaurer les fenêtres normales"
+msgstr ""
+"TileFlip : tiling activé — cliquer pour restaurer les fenêtres normales"
 
-#: src/tileflip-state.c
+#: src/tileflip-state.c:134
 msgid "TileFlip: tiling disabled - click to tile windows"
 msgstr "TileFlip : tiling désactivé — cliquer pour tuiler les fenêtres"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:248
 msgid "Layout"
 msgstr "Disposition"
 
-#: src/tileflip-dialog.c
-msgid "Automatic"
-msgstr "Automatique"
+#: src/tileflip-dialog.c:267
+msgid "Equal split"
+msgstr "Partage égal"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:269
 msgid "Master + stack"
 msgstr "Maître + pile"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:271
 msgid "Grid"
 msgstr "Grille"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:277
+msgid "Arrangement (this workspace)"
+msgstr "Arrangement (cet espace de travail)"
+
+#: src/tileflip-dialog.c:278
 msgid "Arrangement"
 msgstr "Arrangement"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:284
+msgid "Horizontal (side by side)"
+msgstr "Horizontal (côte à côte)"
+
+#: src/tileflip-dialog.c:286
+msgid "Vertical (stacked)"
+msgstr "Vertical (empilé)"
+
+#: src/tileflip-dialog.c:291
+msgid ""
+"The direction the windows run: it sets the split direction and the master "
+"side. The grid ignores it."
+msgstr ""
+"La direction des fenêtres : elle règle le sens du partage et le côté du "
+"maître. La grille l'ignore."
+
+#: src/tileflip-dialog.c:295
+msgid "Direction"
+msgstr "Direction"
+
+#: src/tileflip-dialog.c:303
 msgid "Spacing (px)"
 msgstr "Espacement (px)"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:306
 msgid "Behaviour"
 msgstr "Comportement"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:317
 msgid "Tile new windows automatically"
 msgstr "Tuiler automatiquement les nouvelles fenêtres"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:322
 msgid "Leave untiled"
 msgstr "Laisser non tuilée"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:324
 msgid "Tile them too"
 msgstr "La tuiler aussi"
 
-#: src/tiledialog.c
+#: src/tileflip-dialog.c:329
 msgid "Maximized windows"
 msgstr "Fenêtres maximisées"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:332
 msgid "Applications"
 msgstr "Applications"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:337
 msgid "e.g. Gimp, Steam"
 msgstr "ex. Gimp, Steam"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:339
 msgid ""
-"Windows of these applications are never tiled. Enter the application "
-"name (case doesn't matter), separated by commas. Example: gimp, steam"
+"Windows of these applications are never tiled. Enter the application name "
+"(case doesn't matter), separated by commas. Example: gimp, steam"
 msgstr ""
-"Les fenêtres de ces applications ne sont jamais tuilées. Saisir le nom "
-"de l'application (la casse n'a pas d'importance), séparé par des "
-"virgules. Exemple : gimp, steam"
+"Les fenêtres de ces applications ne sont jamais tuilées. Saisir le nom de "
+"l'application (la casse n'a pas d'importance), séparé par des virgules. "
+"Exemple : gimp, steam"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:357
 msgid "Never tile"
 msgstr "Ne jamais tuiler"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:360
 msgid "Shortcut"
 msgstr "Raccourci"
 
-#: src/tileflip-dialog.c
-msgid "Toggle shortcut"
-msgstr "Raccourci de bascule"
-
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:367
 msgid ""
-"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". "
-"Leave empty to disable."
+"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". Leave "
+"empty to disable."
 msgstr ""
 "Raccourci clavier global pour basculer le tiling, ex. « <Control><Alt>t ». "
 "Laisser vide pour désactiver."
 
-#: src/tileflip-plugin.c
+#: src/tileflip-dialog.c:373
+msgid "Toggle shortcut"
+msgstr "Raccourci de bascule"
+
+#: src/tileflip-dialog.c:394
+msgid "_Close"
+msgstr "_Fermer"
+
+#: src/tileflip-plugin.c:366
+#, c-format
 msgid ""
-"TileFlip: tiling is disabled for workspace %d "
-"(enable it in Properties → Workspaces)"
+"TileFlip: tiling is disabled for workspace %d (enable it in Properties → "
+"Workspaces)"
 msgstr ""
-"TileFlip : le tiling est désactivé pour l'espace de travail %d "
-"(l'activer dans Propriétés → Espaces de travail)"
+"TileFlip : le tiling est désactivé pour l'espace de travail %d (l'activer "
+"dans Propriétés → Espaces de travail)"
+
+#~ msgid "Side by side (horizontal)"
+#~ msgstr "Côte à côte (horizontal)"
+
+#~ msgid "Stacked (vertical)"
+#~ msgstr "Empilées (vertical)"
+
+#~ msgid "Automatic"
+#~ msgstr "Automatique"

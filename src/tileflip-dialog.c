@@ -27,7 +27,9 @@
 typedef struct
 {
   XfconfChannel *channel;
+  gint          workspace;   /* the workspace the arrangement edits, or -1 */
   GtkWidget    *strategy;
+  GtkWidget    *orientation;
   GtkWidget    *gap;
   GtkWidget    *auto_integrate;
   GtkWidget    *maximized;
@@ -36,14 +38,14 @@ typedef struct
 } GeneralPage;
 
 /*
- * The arrangement combo is a flat list the user understands; its order
- * is independent from the #TileflipLayoutStrategy enum values (the
- * internal "automatic" baseline is deliberately not offered here). This
- * table maps each combo position to the strategy it selects.
+ * The arrangement-type combo is a flat list the user understands; its
+ * order is independent from the #TileflipLayoutStrategy enum values (the
+ * internal "automatic" baseline is deliberately not offered here). The
+ * direction is a SEPARATE setting (the orientation combo below), never
+ * mixed into this one.
  */
 static const TileflipLayoutStrategy strategy_order[] = {
-  TILEFLIP_LAYOUT_COLUMNS,       /* Side by side (horizontal) */
-  TILEFLIP_LAYOUT_ROWS,          /* Stacked (vertical) */
+  TILEFLIP_LAYOUT_SPLIT,         /* Equal split */
   TILEFLIP_LAYOUT_MASTER_STACK,  /* Master + stack */
   TILEFLIP_LAYOUT_GRID           /* Grid */
 };
@@ -60,6 +62,28 @@ strategy_to_position (TileflipLayoutStrategy strategy)
   return 0; /* unknown / internal ADAPTIVE: show the first entry */
 }
 
+/* The direction only steers the split and the master side; a balanced
+ * grid has no orientation, so the control is greyed out for it. */
+static gboolean
+orientation_applies (TileflipLayoutStrategy strategy)
+{
+  return strategy != TILEFLIP_LAYOUT_GRID;
+}
+
+/* Both the arrangement type and the direction are per-workspace: stored
+ * under the workspace the user is on, or under /general with no workspace. */
+static void
+set_arrangement_prop (GeneralPage *page,
+                      const gchar *leaf,
+                      gint         value)
+{
+  const gchar *prop = page->workspace >= 0
+      ? tileflip_workspace_prop_name (page->workspace, leaf)
+      : tileflip_config_prop_name (leaf);
+
+  xfconf_channel_set_int (page->channel, prop, value);
+}
+
 static void
 strategy_changed (GtkComboBox *combo,
                    GeneralPage *page)
@@ -69,9 +93,26 @@ strategy_changed (GtkComboBox *combo,
   if (position < 0 || position >= (gint) G_N_ELEMENTS (strategy_order))
     return;
 
-  xfconf_channel_set_int (page->channel,
-                          tileflip_config_prop_name ("layout"),
-                          strategy_order[position]);
+  set_arrangement_prop (page, "layout", strategy_order[position]);
+
+  /* The direction is meaningless for a grid: grey it out there. */
+  if (page->orientation != NULL)
+    gtk_widget_set_sensitive (page->orientation,
+                              orientation_applies (strategy_order[position]));
+}
+
+/* The orientation combo: position 0 horizontal, 1 vertical (matching the
+ * #TileflipOrientation enum order). */
+static void
+orientation_changed (GtkComboBox *combo,
+                     GeneralPage *page)
+{
+  gint position = gtk_combo_box_get_active (combo);
+
+  if (position < 0 || position > 1)
+    return;
+
+  set_arrangement_prop (page, "orientation", position);
 }
 
 static void
@@ -198,14 +239,18 @@ labelled_row (GtkGrid      *grid,
 
 static GtkWidget *
 build_general_page (XfconfChannel *channel,
-                    TileflipConfig *config)
+                    TileflipConfig *config,
+                    gint            workspace)
 {
   GeneralPage *page = g_new0 (GeneralPage, 1);
   GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   GtkWidget *grid = gtk_grid_new ();
+  TileflipLayoutStrategy shown_strategy = config->strategy;
+  TileflipOrientation    shown_orientation = config->orientation;
   gint row = 0;
 
   page->channel = channel;
+  page->workspace = workspace;
 
   gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
   gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
@@ -216,20 +261,54 @@ build_general_page (XfconfChannel *channel,
   gtk_grid_attach (GTK_GRID (grid), section_header (_("Layout")),
                    0, row++, 2, 1);
 
+  /* The arrangement reflects the workspace the user is on: its own
+   * settings when known, the general defaults otherwise. The arrangement
+   * TYPE and its DIRECTION are two independent controls. */
+  if (workspace >= 0)
+    {
+      TileflipWorkspaceConfig *ws =
+          tileflip_prefs_load_workspace (channel, workspace);
+
+      shown_strategy = tileflip_workspace_strategy (config, ws);
+      shown_orientation = tileflip_workspace_orientation (config, ws);
+      tileflip_workspace_config_free (ws);
+    }
+
+  /* Arrangement type: what the layout is. */
   page->strategy = gtk_combo_box_text_new ();
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
-                                  _("Side by side (horizontal)"));
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
-                                  _("Stacked (vertical)"));
+                                  _("Equal split"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
                                   _("Master + stack"));
   gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->strategy),
                                   _("Grid"));
   gtk_combo_box_set_active (GTK_COMBO_BOX (page->strategy),
-                            strategy_to_position (config->strategy));
+                            strategy_to_position (shown_strategy));
   g_signal_connect (page->strategy, "changed",
                     G_CALLBACK (strategy_changed), page);
-  labelled_row (GTK_GRID (grid), row++, _("Arrangement"), page->strategy);
+  labelled_row (GTK_GRID (grid), row++,
+                workspace >= 0 ? _("Arrangement (this workspace)")
+                               : _("Arrangement"),
+                page->strategy);
+
+  /* Direction: a separate setting from the arrangement type. */
+  page->orientation = gtk_combo_box_text_new ();
+  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->orientation),
+                                  _("Horizontal (side by side)"));
+  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (page->orientation),
+                                  _("Vertical (stacked)"));
+  gtk_combo_box_set_active (GTK_COMBO_BOX (page->orientation),
+                            shown_orientation == TILEFLIP_ORIENTATION_VERTICAL
+                              ? 1 : 0);
+  gtk_widget_set_tooltip_text (page->orientation,
+      _("The direction the windows run: it sets the split direction and the "
+        "master side. The grid ignores it."));
+  /* Greyed out when the current arrangement is a grid (no direction). */
+  gtk_widget_set_sensitive (page->orientation,
+                            orientation_applies (shown_strategy));
+  g_signal_connect (page->orientation, "changed",
+                    G_CALLBACK (orientation_changed), page);
+  labelled_row (GTK_GRID (grid), row++, _("Direction"), page->orientation);
 
   page->gap = gtk_spin_button_new_with_range (0, 200, 1);
   gtk_spin_button_set_value (GTK_SPIN_BUTTON (page->gap), config->gap);
@@ -314,11 +393,14 @@ build_general_page (XfconfChannel *channel,
 }
 
 /* Builds the preferences dialog. Instant apply: no OK/Cancel, no tabs —
- * a single compact page. */
+ * a single compact page. @workspace is the workspace the arrangement
+ * edits (so each workspace keeps its own orientation), or -1 to edit the
+ * general default. */
 GtkWidget *
 tileflip_dialog_new (gpointer        panel_plugin,
                      gpointer        channel,
-                     TileflipConfig *config)
+                     TileflipConfig *config,
+                     gint            workspace)
 {
   (void) panel_plugin;
 
@@ -330,7 +412,7 @@ tileflip_dialog_new (gpointer        panel_plugin,
                                                       NULL);
 
   gtk_box_pack_start (GTK_BOX (gtk_dialog_get_content_area (GTK_DIALOG (dialog))),
-                      build_general_page (channel, config),
+                      build_general_page (channel, config, workspace),
                       TRUE, TRUE, 0);
 
   /* Close button dismisses the dialog (settings are already applied). */

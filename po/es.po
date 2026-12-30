@@ -6,109 +6,148 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-tileflip 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 16:10+0100\n"
+"POT-Creation-Date: 2026-12-30 19:58+0100\n"
 "PO-Revision-Date: 2026-12-30 16:10+0100\n"
 "Last-Translator: Elena FRISON\n"
+"Language-Team: es\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Language-Team: es\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/tileflip-state.c
+#: src/tileflip-state.c:132
 msgid "TileFlip: tiling enabled - click to restore normal windows"
-msgstr "TileFlip: mosaico activado — pulse para restaurar las ventanas normales"
+msgstr ""
+"TileFlip: mosaico activado — pulse para restaurar las ventanas normales"
 
-#: src/tileflip-state.c
+#: src/tileflip-state.c:134
 msgid "TileFlip: tiling disabled - click to tile windows"
 msgstr "TileFlip: mosaico desactivado — pulse para organizar las ventanas"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:248
 msgid "Layout"
 msgstr "Distribución"
 
-#: src/tileflip-dialog.c
-msgid "Automatic"
-msgstr "Automático"
+#: src/tileflip-dialog.c:267
+msgid "Equal split"
+msgstr "División igual"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:269
 msgid "Master + stack"
 msgstr "Principal + pila"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:271
 msgid "Grid"
 msgstr "Cuadrícula"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:277
+msgid "Arrangement (this workspace)"
+msgstr "Disposición (este espacio de trabajo)"
+
+#: src/tileflip-dialog.c:278
 msgid "Arrangement"
 msgstr "Disposición"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:284
+msgid "Horizontal (side by side)"
+msgstr "Horizontal (lado a lado)"
+
+#: src/tileflip-dialog.c:286
+msgid "Vertical (stacked)"
+msgstr "Vertical (apilado)"
+
+#: src/tileflip-dialog.c:291
+msgid ""
+"The direction the windows run: it sets the split direction and the master "
+"side. The grid ignores it."
+msgstr ""
+"La dirección de las ventanas: define el sentido de la división y el lado del "
+"principal. La cuadrícula la ignora."
+
+#: src/tileflip-dialog.c:295
+msgid "Direction"
+msgstr "Dirección"
+
+#: src/tileflip-dialog.c:303
 msgid "Spacing (px)"
 msgstr "Espaciado (px)"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:306
 msgid "Behaviour"
 msgstr "Comportamiento"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:317
 msgid "Tile new windows automatically"
 msgstr "Organizar automáticamente las ventanas nuevas"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:322
 msgid "Leave untiled"
 msgstr "Dejar sin organizar"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:324
 msgid "Tile them too"
 msgstr "Organizarla también"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:329
 msgid "Maximized windows"
 msgstr "Ventanas maximizadas"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:332
 msgid "Applications"
 msgstr "Aplicaciones"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:337
 msgid "e.g. Gimp, Steam"
 msgstr "p. ej. Gimp, Steam"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:339
 msgid ""
 "Windows of these applications are never tiled. Enter the application name "
 "(case doesn't matter), separated by commas. Example: gimp, steam"
 msgstr ""
 "Las ventanas de estas aplicaciones nunca se organizan. Introduzca el nombre "
-"de la aplicación (no distingue mayúsculas), separado por comas. "
-"Ejemplo: gimp, steam"
+"de la aplicación (no distingue mayúsculas), separado por comas. Ejemplo: "
+"gimp, steam"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:357
 msgid "Never tile"
 msgstr "Nunca organizar"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:360
 msgid "Shortcut"
 msgstr "Atajo"
 
-#: src/tileflip-dialog.c
+#: src/tileflip-dialog.c:367
 msgid ""
-"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". "
-"Leave empty to disable."
+"Global keyboard shortcut to toggle tiling, e.g. \"<Control><Alt>t\". Leave "
+"empty to disable."
 msgstr ""
 "Atajo de teclado global para activar/desactivar el mosaico, p. ej. "
 "«<Control><Alt>t». Déjelo vacío para desactivarlo."
 
-#: src/tileflip.c
+#: src/tileflip-dialog.c:373
 msgid "Toggle shortcut"
 msgstr "Atajo de conmutación"
 
-#: src/tileflip-plugin.c
+#: src/tileflip-dialog.c:394
+msgid "_Close"
+msgstr "_Cerrar"
+
+#: src/tileflip-plugin.c:366
+#, c-format
 msgid ""
-"TileFlip: tiling is disabled for workspace %d "
-"(enable it in Properties → Workspaces)"
+"TileFlip: tiling is disabled for workspace %d (enable it in Properties → "
+"Workspaces)"
 msgstr ""
-"TileFlip: el mosaico está desactivado para el área de trabajo %d "
-"(actívelo en Propiedades → Áreas de trabajo)"
+"TileFlip: el mosaico está desactivado para el área de trabajo %d (actívelo "
+"en Propiedades → Áreas de trabajo)"
+
+#~ msgid "Side by side (horizontal)"
+#~ msgstr "Lado a lado (horizontal)"
+
+#~ msgid "Stacked (vertical)"
+#~ msgstr "Apiladas (vertical)"
+
+#~ msgid "Automatic"
+#~ msgstr "Automático"

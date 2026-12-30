@@ -102,7 +102,8 @@ main (int argc, char **argv)
   /* What the plugin does on "configure-plugin": fresh load, then dialog. */
   config = tileflip_config_new ();
   tileflip_prefs_load_config (channel, config);
-  dialog = tileflip_dialog_new (NULL, channel, config);
+  /* -1: the probe exercises the general (non per-workspace) path. */
+  dialog = tileflip_dialog_new (NULL, channel, config, -1);
 
   walk_and_flip (dialog);
   pump ();

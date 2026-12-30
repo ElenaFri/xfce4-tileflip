@@ -30,7 +30,7 @@ test_full_contract_guards (void)
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL,
                          "*tileflip_layout_compute_full*assertion 'area != NULL' failed");
-  g_assert_false (tileflip_layout_compute_full (NULL, 2, TILEFLIP_LAYOUT_ADAPTIVE,
+  g_assert_false (tileflip_layout_compute_full (NULL, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL,
                                                 0, 0, MIN_W, MIN_H, rects, NULL));
   g_test_assert_expected_messages ();
 
@@ -39,7 +39,7 @@ test_full_contract_guards (void)
   {
     TileflipRect zero = { .x = 0, .y = 0, .width = 0, .height = 500 };
 
-    g_assert_false (tileflip_layout_compute_full (&zero, 2, TILEFLIP_LAYOUT_ADAPTIVE,
+    g_assert_false (tileflip_layout_compute_full (&zero, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL,
                                                   0, 0, MIN_W, MIN_H, rects, NULL));
   }
   g_test_assert_expected_messages ();
@@ -50,14 +50,14 @@ test_full_contract_guards (void)
   {
     TileflipRect zero = { .x = 0, .y = 0, .width = 500, .height = 0 };
 
-    g_assert_false (tileflip_layout_compute_full (&zero, 2, TILEFLIP_LAYOUT_ADAPTIVE,
+    g_assert_false (tileflip_layout_compute_full (&zero, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL,
                                                   0, 0, MIN_W, MIN_H, rects, NULL));
   }
   g_test_assert_expected_messages ();
 
   g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL,
                          "*tileflip_layout_compute_full*assertion 'n_windows == 0 || out_rects != NULL' failed");
-  g_assert_false (tileflip_layout_compute_full (&AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE,
+  g_assert_false (tileflip_layout_compute_full (&AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL,
                                                 0, 0, MIN_W, MIN_H, NULL, NULL));
   g_test_assert_expected_messages ();
 }
@@ -71,7 +71,7 @@ test_single_window_with_info (void)
   TileflipLayoutInfo info;
 
   g_assert_true (tileflip_layout_compute_full (
-      &AREA, 1, TILEFLIP_LAYOUT_MASTER_STACK, 8, 16, MIN_W, MIN_H,
+      &AREA, 1, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_HORIZONTAL, 8, 16, MIN_W, MIN_H,
       rects, &info));
 
   g_assert_cmpuint (info.rows, ==, 1);
@@ -91,7 +91,7 @@ test_master_stack_stack_too_narrow (void)
 
   /* master = 395, stack = 395 < 400 minimum. */
   g_assert_false (tileflip_layout_compute_full (
-      &narrow, 2, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, 400, 300,
+      &narrow, 2, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, 400, 300,
       rects, &info));
 }
 
@@ -104,7 +104,7 @@ test_master_stack_portrait_infeasible (void)
 
   /* 5 windows: 4 stack cells of 250 px each, below the 400 minimum. */
   g_assert_false (tileflip_layout_compute_full (
-      &portrait, 5, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, 400, 300,
+      &portrait, 5, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_VERTICAL, 0, 0, 400, 300,
       rects, NULL));
 }
 
@@ -117,7 +117,7 @@ test_master_stack_portrait_master_too_short (void)
 
   /* Portrait (500 < 590): master = 295 high, stack area = 295 < 300. */
   g_assert_false (tileflip_layout_compute_full (
-      &squat, 2, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, 400, 300,
+      &squat, 2, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_VERTICAL, 0, 0, 400, 300,
       rects, NULL));
 }
 
@@ -131,7 +131,7 @@ test_master_stack_portrait_three_with_info (void)
   TileflipLayoutInfo info;
 
   g_assert_true (tileflip_layout_compute_full (
-      &portrait, 3, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, 400, 300,
+      &portrait, 3, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_VERTICAL, 0, 0, 400, 300,
       rects, &info));
 
   /* The master is on top, two windows side by side below. */
@@ -152,7 +152,7 @@ test_grid_infeasible (void)
   TileflipRect rects[20];
 
   g_assert_false (tileflip_layout_compute_full (
-      &tiny, 20, TILEFLIP_LAYOUT_GRID, 0, 0, 400, 300,
+      &tiny, 20, TILEFLIP_LAYOUT_GRID, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, 400, 300,
       rects, NULL));
 }
 
@@ -164,7 +164,7 @@ test_grid_with_info (void)
   TileflipLayoutInfo info;
 
   g_assert_true (tileflip_layout_compute_full (
-      &AREA, 3, TILEFLIP_LAYOUT_GRID, 0, 0, MIN_W, MIN_H,
+      &AREA, 3, TILEFLIP_LAYOUT_GRID, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, &info));
 
   g_assert_cmpuint (info.rows, >=, 1);
@@ -183,7 +183,7 @@ test_stacked_fallback_with_info (void)
   TileflipLayoutInfo info;
 
   g_assert_true (tileflip_layout_compute_full (
-      &narrow, 2, TILEFLIP_LAYOUT_ADAPTIVE, 0, 0, 400, 300,
+      &narrow, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, 400, 300,
       rects, &info));
 
   g_assert_cmpuint (info.rows, ==, 2);
@@ -199,7 +199,7 @@ test_three_landscape_with_info (void)
   TileflipLayoutInfo info;
 
   g_assert_true (tileflip_layout_compute_full (
-      &AREA, 3, TILEFLIP_LAYOUT_ADAPTIVE, 0, 0, MIN_W, MIN_H,
+      &AREA, 3, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, &info));
 
   g_assert_cmpuint (info.rows, ==, 2);
@@ -216,7 +216,7 @@ test_three_portrait_with_info (void)
   TileflipLayoutInfo info;
 
   g_assert_true (tileflip_layout_compute_full (
-      &portrait, 3, TILEFLIP_LAYOUT_ADAPTIVE, 0, 0, MIN_W, MIN_H,
+      &portrait, 3, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, &info));
 
   g_assert_cmpuint (info.rows, ==, 2);
@@ -282,7 +282,7 @@ test_choose_grid_height_infeasible (void)
   TileflipRect rects[2];
 
   g_assert_true (tileflip_layout_compute_full (
-      &squat, 2, TILEFLIP_LAYOUT_ADAPTIVE, 0, 0, MIN_W, MIN_H,
+      &squat, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 
   /* Side by side: same y, stacked columns. */

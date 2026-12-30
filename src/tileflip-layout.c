@@ -140,7 +140,8 @@ tileflip_layout_compute (const TileflipRect   *area,
                           TileflipLayoutInfo   *info)
 {
   return tileflip_layout_compute_full (area, n_windows,
-                                       TILEFLIP_LAYOUT_ADAPTIVE, 0, 0,
+                                       TILEFLIP_LAYOUT_ADAPTIVE,
+                                       TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0,
                                        min_width, min_height,
                                        out_rects, info);
 }
@@ -267,19 +268,20 @@ layout_adaptive_body (const TileflipRect  *area,
 
 /*
  * Master-stack: one large "master" area and the other windows stacked
- * next to it. The master takes the left half on landscape areas and the
- * top half on portrait ones.
+ * next to it. The orientation decides the master side: the left half when
+ * horizontal, the top half when vertical.
  */
 static gboolean
 layout_master_stack (const TileflipRect  *area,
                       guint                n_windows,
                       gint                 min_width,
                       gint                 min_height,
+                      gboolean             horizontal,
                       TileflipRect        *out_rects)
 {
   /* Precondition: compute_full handled n_windows <= 1. */
 
-  if (area->width >= area->height)
+  if (horizontal)
     {
       gint master_width = area->width / 2;
       gint stack_height = area->height / (gint) (n_windows - 1);
@@ -424,6 +426,7 @@ gboolean
 tileflip_layout_compute_full (const TileflipRect      *area,
                               guint                    n_windows,
                               TileflipLayoutStrategy   strategy,
+                              TileflipOrientation      orientation,
                               gint                     gap,
                               gint                     margin,
                               gint                     min_width,
@@ -474,6 +477,7 @@ tileflip_layout_compute_full (const TileflipRect      *area,
     case TILEFLIP_LAYOUT_MASTER_STACK:
       ok = layout_master_stack (&effective, n_windows,
                                 effective_min_width, effective_min_height,
+                                orientation == TILEFLIP_ORIENTATION_HORIZONTAL,
                                 out_rects);
       if (ok && info != NULL)
         {
@@ -489,16 +493,11 @@ tileflip_layout_compute_full (const TileflipRect      *area,
                         out_rects, info);
       break;
 
-    case TILEFLIP_LAYOUT_COLUMNS:
+    case TILEFLIP_LAYOUT_SPLIT:
       ok = layout_line (&effective, n_windows,
                         effective_min_width, effective_min_height,
-                        TRUE, out_rects, info);
-      break;
-
-    case TILEFLIP_LAYOUT_ROWS:
-      ok = layout_line (&effective, n_windows,
-                        effective_min_width, effective_min_height,
-                        FALSE, out_rects, info);
+                        orientation == TILEFLIP_ORIENTATION_HORIZONTAL,
+                        out_rects, info);
       break;
 
     case TILEFLIP_LAYOUT_ADAPTIVE:

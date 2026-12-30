@@ -316,7 +316,7 @@ test_master_stack_landscape (void)
   TileflipRect rects[4];
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 4, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 4, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 
   /* The master takes the left half, full height. */
@@ -345,7 +345,7 @@ test_master_stack_portrait (void)
   TileflipRect rects[2];
 
   g_assert_true (tileflip_layout_compute_full (
-      &portrait, 2, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, MIN_W, MIN_H,
+      &portrait, 2, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_VERTICAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 
   g_assert_cmpint (rects[0].height, ==, 800);
@@ -360,7 +360,7 @@ test_grid_strategy_three_windows (void)
   TileflipRect rects[3];
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 3, TILEFLIP_LAYOUT_GRID, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 3, TILEFLIP_LAYOUT_GRID, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 
   /* A plain grid for every count: 3 windows in a 1x3 grid (the grid
@@ -383,7 +383,7 @@ test_gap_between_windows (void)
   TileflipRect rects[2];
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, 10, 0, MIN_W, MIN_H,
+      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 10, 0, MIN_W, MIN_H,
       rects, NULL));
 
   /* The layout was computed on the full area, then each rect inset. */
@@ -404,7 +404,7 @@ test_margin_around (void)
   TileflipRect rects[2];
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, 0, 20, MIN_W, MIN_H,
+      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 20, MIN_W, MIN_H,
       rects, NULL));
 
   g_assert_cmpint (rects[0].x, ==, AREA_X + 20);
@@ -420,7 +420,7 @@ test_gap_and_margin (void)
   TileflipRect rects[2];
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, 8, 20, MIN_W, MIN_H,
+      &THE_AREA, 2, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 8, 20, MIN_W, MIN_H,
       rects, NULL));
 
   g_assert_cmpint (rects[0].x, ==, AREA_X + 20 + 4);
@@ -438,7 +438,7 @@ test_columns_strategy (void)
   guint        i;
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 4, TILEFLIP_LAYOUT_COLUMNS, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 4, TILEFLIP_LAYOUT_SPLIT, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 
   for (i = 0; i < 4; i++)
@@ -467,7 +467,7 @@ test_rows_strategy (void)
   guint        i;
 
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 3, TILEFLIP_LAYOUT_ROWS, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 3, TILEFLIP_LAYOUT_SPLIT, TILEFLIP_ORIENTATION_VERTICAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 
   for (i = 0; i < 3; i++)
@@ -483,6 +483,30 @@ test_rows_strategy (void)
   g_assert_cmpint (rects[2].y + rects[2].height, ==, AREA_Y + AREA_H);
 }
 
+/* The split layout fills a non-NULL info with its single-line grid. */
+static void
+test_split_fills_info (void)
+{
+  TileflipRect rects[3];
+  TileflipLayoutInfo info;
+
+  /* Horizontal: one row, three columns. */
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 3, TILEFLIP_LAYOUT_SPLIT, TILEFLIP_ORIENTATION_HORIZONTAL,
+      0, 0, MIN_W, MIN_H, rects, &info));
+  g_assert_cmpuint (info.rows, ==, 1);
+  g_assert_cmpuint (info.cols, ==, 3);
+  g_assert_cmpuint (info.placed, ==, 3);
+
+  /* Vertical: three rows, one column. */
+  g_assert_true (tileflip_layout_compute_full (
+      &THE_AREA, 3, TILEFLIP_LAYOUT_SPLIT, TILEFLIP_ORIENTATION_VERTICAL,
+      0, 0, MIN_W, MIN_H, rects, &info));
+  g_assert_cmpuint (info.rows, ==, 3);
+  g_assert_cmpuint (info.cols, ==, 1);
+  g_assert_cmpuint (info.placed, ==, 3);
+}
+
 /* Columns refuses when a single row cannot host the width minimums. */
 static void
 test_columns_infeasible (void)
@@ -491,7 +515,7 @@ test_columns_infeasible (void)
 
   /* 8 windows side by side on 1872px: 234px each, below the 400 minimum. */
   g_assert_false (tileflip_layout_compute_full (
-      &THE_AREA, 8, TILEFLIP_LAYOUT_COLUMNS, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 8, TILEFLIP_LAYOUT_SPLIT, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 }
 
@@ -504,7 +528,7 @@ test_master_stack_infeasible (void)
   /* 16 windows on 1170px of stack height: 15 cells of 78px each, below
    * the 300px minimum. */
   g_assert_false (tileflip_layout_compute_full (
-      &THE_AREA, 16, TILEFLIP_LAYOUT_MASTER_STACK, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 16, TILEFLIP_LAYOUT_MASTER_STACK, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       rects, NULL));
 }
 
@@ -519,7 +543,7 @@ test_legacy_entry_point_matches (void)
   g_assert_true (tileflip_layout_compute (&THE_AREA, 3, MIN_W, MIN_H,
                                           legacy, NULL));
   g_assert_true (tileflip_layout_compute_full (
-      &THE_AREA, 3, TILEFLIP_LAYOUT_ADAPTIVE, 0, 0, MIN_W, MIN_H,
+      &THE_AREA, 3, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL, 0, 0, MIN_W, MIN_H,
       full, NULL));
 
   for (guint i = 0; i < 3; i++)
@@ -580,6 +604,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/layout/grid-strategy-three", test_grid_strategy_three_windows);
   g_test_add_func ("/tileflip/layout/columns-strategy", test_columns_strategy);
   g_test_add_func ("/tileflip/layout/rows-strategy", test_rows_strategy);
+  g_test_add_func ("/tileflip/layout/split-fills-info", test_split_fills_info);
   g_test_add_func ("/tileflip/layout/columns-infeasible", test_columns_infeasible);
   g_test_add_func ("/tileflip/layout/gap-between-windows", test_gap_between_windows);
   g_test_add_func ("/tileflip/layout/margin-around", test_margin_around);

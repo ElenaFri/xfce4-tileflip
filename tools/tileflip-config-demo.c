@@ -160,7 +160,7 @@ static void
 test_workspaces (XfconfChannel *channel)
 {
   TileflipWorkspaceConfig ws1 = { .enabled = TRUE,  .strategy = TILEFLIP_LAYOUT_MASTER_STACK };
-  TileflipWorkspaceConfig ws2 = { .enabled = FALSE, .strategy = TILEFLIP_LAYOUT_ADAPTIVE };
+  TileflipWorkspaceConfig ws2 = { .enabled = FALSE, .strategy = TILEFLIP_LAYOUT_SPLIT };
   TileflipWorkspaceConfig *loaded1, *loaded2, *unknown;
 
   tileflip_prefs_save_workspace (channel, 1, &ws1);
@@ -175,7 +175,7 @@ test_workspaces (XfconfChannel *channel)
     fail ("FAIL: workspace 1 settings lost (%d/%d)",
           loaded1->enabled, loaded1->strategy);
 
-  if (!loaded2->enabled && loaded2->strategy == TILEFLIP_LAYOUT_ADAPTIVE)
+  if (!loaded2->enabled && loaded2->strategy == TILEFLIP_LAYOUT_SPLIT)
     printf ("PASS: workspace 2 keeps its own (disabled) settings\n");
   else
     fail ("FAIL: workspace 2 settings leaked (%d/%d)",
@@ -187,7 +187,7 @@ test_workspaces (XfconfChannel *channel)
   /* 3. A workspace with no configuration falls back safely. */
   unknown = tileflip_prefs_load_workspace (channel, 99);
 
-  if (unknown->enabled && unknown->strategy == TILEFLIP_LAYOUT_ADAPTIVE)
+  if (unknown->enabled && unknown->strategy == TILEFLIP_LAYOUT_SPLIT)
     printf ("PASS: unknown workspace falls back to the defaults\n");
   else
     fail ("FAIL: unknown workspace did not fall back safely");
