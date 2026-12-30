@@ -62,6 +62,15 @@ gboolean               tileflip_tiler_restore      (TileflipTiler      *tiler,
                                                     GError            **error);
 
 gboolean               tileflip_tiler_is_tiled     (const TileflipTiler *tiler);
+
+/* The workspace the tiler is currently bound to, or -1 when none yet.
+ * Several workspaces can be tiled at once: each keeps its own state. */
+gint                   tileflip_tiler_workspace     (const TileflipTiler *tiler);
+
+/* Whether the tiling is active on @workspace, whatever the tiler's
+ * current binding is: the button reflects the workspace the user is on. */
+gboolean               tileflip_tiler_workspace_tiled (const TileflipTiler *tiler,
+                                                     gint                workspace);
 guint                  tileflip_tiler_n_saved      (const TileflipTiler *tiler);
 const TileflipLayoutInfo *tileflip_tiler_get_layout (const TileflipTiler *tiler);
 

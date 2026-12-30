@@ -104,10 +104,11 @@ choose_grid (const TileflipRect *area,
       else
         {
           gdouble diff = aspect_penalty - best_aspect_penalty;
-          /* Tolerance on floating point comparisons. */
+
+          /* Tolerance on floating point comparisons. (No rows tie-break:
+           * rows ascend in the loop, a later candidate can never have
+           * fewer rows than the current best.) */
           if (diff < -1e-9)
-            better = TRUE;
-          else if (diff <= 1e-9 && rows < best_rows)
             better = TRUE;
         }
 
@@ -154,32 +155,9 @@ layout_adaptive_body (const TileflipRect  *area,
 {
   guint rows, cols;
 
-  g_return_val_if_fail (area != NULL, FALSE);
-  g_return_val_if_fail (area->width > 0 && area->height > 0, FALSE);
-  g_return_val_if_fail (n_windows == 0 || out_rects != NULL, FALSE);
-
-  if (info != NULL)
-    {
-      info->rows = 0;
-      info->cols = 0;
-      info->placed = 0;
-    }
-
-  if (n_windows == 0)
-    return TRUE;
-
-  /* 1 window: the whole area. */
-  if (n_windows == 1)
-    {
-      out_rects[0] = *area;
-      if (info != NULL)
-        {
-          info->rows = 1;
-          info->cols = 1;
-          info->placed = 1;
-        }
-      return TRUE;
-    }
+  /* Precondition: called only from tileflip_layout_compute_full(),
+   * which already validated the arguments and handled n_windows <= 1.
+   * No defensive duplication here — the guards would be dead code. */
 
   /* 2 windows: side by side, stacked when the area is too narrow. */
   if (n_windows == 2)
@@ -299,11 +277,7 @@ layout_master_stack (const TileflipRect  *area,
                       gint                 min_height,
                       TileflipRect        *out_rects)
 {
-  if (n_windows == 1)
-    {
-      out_rects[0] = *area;
-      return TRUE;
-    }
+  /* Precondition: compute_full handled n_windows <= 1. */
 
   if (area->width >= area->height)
     {

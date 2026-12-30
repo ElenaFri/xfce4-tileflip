@@ -169,6 +169,77 @@ test_prop_names (void)
   g_assert_null (strstr (name, ".."));
 }
 
+/* Contract guards: NULL arguments are rejected without touching anything. */
+static void
+test_contract_guards (void)
+{
+  TileflipConfig *config = tileflip_config_new ();
+  TileflipWorkspaceConfig *ws = tileflip_workspace_config_new ();
+
+  /* NULL inputs on the copy, the sanitize, the class helpers and the
+   * strategy resolution are all tolerated. */
+  g_assert_null (tileflip_config_copy (NULL));
+
+  tileflip_config_sanitize (NULL);
+
+  g_assert_false (tileflip_config_excludes_class (NULL, "Gimp"));
+  tileflip_config_add_excluded (NULL, "Gimp");
+
+  /* The strategy resolution without a workspace or without a config
+   * falls back to the general/default strategy. */
+  g_assert_cmpint (tileflip_workspace_strategy (config, NULL),
+                   ==, TILEFLIP_LAYOUT_ADAPTIVE);
+  g_assert_cmpint (tileflip_workspace_strategy (NULL, ws),
+                   ==, TILEFLIP_LAYOUT_ADAPTIVE);
+  g_assert_cmpint (tileflip_workspace_strategy (NULL, NULL),
+                   ==, TILEFLIP_LAYOUT_ADAPTIVE);
+
+  tileflip_workspace_config_free (NULL);
+  tileflip_workspace_config_free (ws);
+  tileflip_config_free (config);
+}
+
+/* Copying a default config: NULL shortcut and no excluded classes. */
+static void
+test_copy_defaults (void)
+{
+  TileflipConfig *config = tileflip_config_new ();
+  TileflipConfig *copy = tileflip_config_copy (config);
+
+  g_assert_null (copy->shortcut);
+  g_assert_cmpuint (copy->excluded_classes->len, ==, 0);
+
+  tileflip_config_free (copy);
+  tileflip_config_free (config);
+}
+
+/* Freeing a populated config exercises the non-NULL paths. */
+static void
+test_free_populated (void)
+{
+  TileflipConfig *config = tileflip_config_new ();
+
+  config->shortcut = g_strdup ("<Control><Alt>t");
+  tileflip_config_add_excluded (config, "Gimp");
+
+  tileflip_config_free (config);
+}
+
+/* The property-name guards fall back safely. */
+static void
+test_prop_name_guards (void)
+{
+  g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL,
+                         "*tileflip_config_prop_name*assertion 'leaf != NULL' failed");
+  g_assert_cmpstr (tileflip_config_prop_name (NULL), ==, "/general");
+  g_test_assert_expected_messages ();
+
+  g_test_expect_message ("TileFlip", G_LOG_LEVEL_CRITICAL,
+                         "*tileflip_workspace_prop_name*assertion 'leaf != NULL' failed");
+  g_assert_cmpstr (tileflip_workspace_prop_name (2, NULL), ==, "/workspaces");
+  g_test_assert_expected_messages ();
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -182,6 +253,10 @@ main (int argc, char *argv[])
   g_test_add_func ("/tileflip/config/excluded-no-duplicates", test_excluded_no_duplicates);
   g_test_add_func ("/tileflip/config/workspace-strategy", test_workspace_strategy);
   g_test_add_func ("/tileflip/config/prop-names", test_prop_names);
+  g_test_add_func ("/tileflip/config/contract-guards", test_contract_guards);
+  g_test_add_func ("/tileflip/config/copy-defaults", test_copy_defaults);
+  g_test_add_func ("/tileflip/config/free-populated", test_free_populated);
+  g_test_add_func ("/tileflip/config/prop-name-guards", test_prop_name_guards);
 
   return g_test_run ();
 }

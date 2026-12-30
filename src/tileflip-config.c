@@ -14,11 +14,7 @@
 #define TILEFLIP_MIN_DIMENSION_FLOOR  100  /* below this, windows are unusable */
 #define TILEFLIP_SPACING_LIMIT        200  /* gap/margin: at most a fifth of a panel-less screen */
 
-static void
-free_class (gpointer data)
-{
-  g_free (data);
-}
+/* A window class is a heap string: freeing it is plain g_free. */
 
 static TileflipConfig *
 tilefill_config_init (TileflipConfig *config)
@@ -33,7 +29,7 @@ tilefill_config_init (TileflipConfig *config)
   config->maximized_policy = TILEFLIP_MAXIMIZED_RELEASE;
   config->minimized_policy = TILEFLIP_MINIMIZED_RELEASE;
   config->shortcut = NULL;
-  config->excluded_classes = g_ptr_array_new_with_free_func (free_class);
+  config->excluded_classes = g_ptr_array_new_with_free_func (g_free);
 
   return config;
 }
@@ -67,7 +63,7 @@ tileflip_config_copy (const TileflipConfig *config)
   copy->shortcut = g_strdup (config->shortcut);
 
   g_ptr_array_unref (copy->excluded_classes);
-  copy->excluded_classes = g_ptr_array_new_with_free_func (free_class);
+  copy->excluded_classes = g_ptr_array_new_with_free_func (g_free);
   for (i = 0; i < config->excluded_classes->len; i++)
     {
       g_ptr_array_add (copy->excluded_classes,

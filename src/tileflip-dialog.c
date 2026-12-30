@@ -449,7 +449,9 @@ build_workspace_page (XfconfChannel *channel,
       }
   }
 
-  hint = gtk_label_new ("Unknown workspaces follow the general preferences.");
+  hint = gtk_label_new ("Switches that were never touched are not saved yet: "
+                       "untouched workspaces fall back to enabled. "
+                       "Disable every workspace you do not want tiled.");
   gtk_widget_set_halign (hint, GTK_ALIGN_START);
   gtk_widget_set_margin_start (hint, 12);
   gtk_widget_set_margin_bottom (hint, 12);

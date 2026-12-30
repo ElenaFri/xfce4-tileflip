@@ -48,3 +48,19 @@ tileflip_config_demo = executable(
   dependencies: [tileflip_engine_dep, tileflip_prefs_dep],
   install: false,
 )
+
+# Verification driver for the per-workspace reservation.
+tileflip_prefs_demo = executable(
+  'tileflip-prefs-demo',
+  'tileflip-prefs-demo.c',
+  dependencies: [tileflip_engine_dep, tileflip_prefs_dep],
+  install: false,
+)
+
+# Verification driver: two workspaces tiled independently.
+tileflip_multi_demo = executable(
+  'tileflip-multi-demo',
+  'tileflip-multi-demo.c',
+  dependencies: tileflip_engine_dep,
+  install: false,
+)

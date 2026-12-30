@@ -57,16 +57,40 @@ struct _PlacedWindow
 #define TILEFLIP_SETTLE_US        (300 * 1000)
 #define TILEFLIP_MONITOR_TICK_MS  100
 
+
+/*
+ * The tiling state of one workspace: what the engine needs to manage the
+ * layout of that workspace, kept separate from every other workspace.
+ */
+typedef struct _TileflipWorkspaceState TileflipWorkspaceState;
+
+struct _TileflipWorkspaceState
+{
+  gint         number;    /* workspace this state belongs to */
+  GArray      *saved;     /* SavedWindow: originals to restore */
+  GArray      *placed;    /* PlacedWindow: the live layout model */
+  gboolean     tiled;     /* tiling active on this workspace */
+};
+
 struct _TileflipTiler
 {
   TileflipWindowList *list;    /* borrowed, owned elsewhere */
-  GArray             *saved;   /* SavedWindow */
-  gboolean            tiled;
+
+  /*
+   * Per-workspace tiling state. The tiler can tile several workspaces
+   * independently: each entry of this hash table (workspace number →
+   * TileflipWorkspaceState) holds the saved originals and the live layout
+   * model of ONE workspace. The convenience pointers below point to the
+   * state of the workspace the tiler is currently working on, set by
+   * tileflip_tiler_tile() and the reconciliation.
+   */
+  GHashTable        *workspaces;   /* gint → TileflipWorkspaceState* */
+  TileflipWorkspaceState *current; /* the state of the active workspace */
+
   TileflipLayoutInfo  layout;
   TileflipRect        workarea;
   gint                min_width;   /* bottleneck minimums, cached at tile time */
   gint                min_height;
-  GArray             *placed;   /* PlacedWindow: the live layout model */
   guint               monitor_id; /* settle-check timeout */
   gint64              last_event_us;
   Display            *watch_display;    /* private connection: screen changes */
@@ -76,7 +100,6 @@ struct _TileflipTiler
   GArray             *pending;   /* PendingApply: our geometry requests in flight */
   TileflipConfig     *config;    /* copy of the preferences, never NULL */
 };
-
 /* One of our geometry requests, waiting for the window manager to apply
  * it: the gesture reconciliation must not mistake it for a user change. */
 typedef struct _PendingApply PendingApply;
@@ -257,7 +280,7 @@ on_window_list_changed (TileflipWindowList *list,
 
   (void) list;
 
-  if (tiler->tiled)
+  if (tiler->current->tiled)
     tiler->last_event_us = g_get_monotonic_time ();
 }
 
@@ -409,9 +432,9 @@ apply_flight_state (TileflipTiler       *tiler,
       {
         guint k;
 
-        for (k = 0; k < tiler->placed->len; k++)
+        for (k = 0; k < tiler->current->placed->len; k++)
           {
-            PlacedWindow *placed = &g_array_index (tiler->placed, PlacedWindow, k);
+            PlacedWindow *placed = &g_array_index (tiler->current->placed, PlacedWindow, k);
 
             if (placed->xid == xid)
               placed->rect = *actual;
@@ -422,16 +445,6 @@ apply_flight_state (TileflipTiler       *tiler,
     }
 
   return TILEFLIP_APPLY_NONE;
-}
-
-/* Number of the active workspace, or -1 when there is none. */
-static gint
-current_workspace_number (TileflipTiler *tiler)
-{
-  WnckScreen    *screen = tileflip_window_list_get_screen (tiler->list);
-  WnckWorkspace *active = wnck_screen_get_active_workspace (screen);
-
-  return active != NULL ? wnck_workspace_get_number (active) : -1;
 }
 
 /* The discovery record of @xid, or NULL when the window is gone. */
@@ -500,9 +513,9 @@ placed_contains (TileflipTiler *tiler,
 {
   guint i;
 
-  for (i = 0; i < tiler->placed->len; i++)
+  for (i = 0; i < tiler->current->placed->len; i++)
     {
-      if (g_array_index (tiler->placed, PlacedWindow, i).xid == xid)
+      if (g_array_index (tiler->current->placed, PlacedWindow, i).xid == xid)
         return TRUE;
     }
 
@@ -515,9 +528,9 @@ saved_contains (TileflipTiler *tiler,
 {
   guint i;
 
-  for (i = 0; i < tiler->saved->len; i++)
+  for (i = 0; i < tiler->current->saved->len; i++)
     {
-      if (g_array_index (tiler->saved, SavedWindow, i).xid == xid)
+      if (g_array_index (tiler->current->saved, SavedWindow, i).xid == xid)
         return TRUE;
     }
 
@@ -534,13 +547,13 @@ static void
 remove_placed_window (TileflipTiler *tiler,
                      guint          index)
 {
-  guint          n = tiler->placed->len;
+  guint          n = tiler->current->placed->len;
   TileflipRect  *rects = g_new (TileflipRect, n);
   gboolean      *changed = g_new (gboolean, n);
   guint          i;
 
   for (i = 0; i < n; i++)
-    rects[i] = g_array_index (tiler->placed, PlacedWindow, i).rect;
+    rects[i] = g_array_index (tiler->current->placed, PlacedWindow, i).rect;
 
   if (tileflip_reconcile_remove (rects, n, index, changed))
     {
@@ -551,13 +564,13 @@ remove_placed_window (TileflipTiler *tiler,
           if (i == index || !changed[i])
             continue;
 
-          placed = &g_array_index (tiler->placed, PlacedWindow, i);
+          placed = &g_array_index (tiler->current->placed, PlacedWindow, i);
           placed->rect = rects[i];
           apply_geometry (tiler, placed->xid, &placed->rect);
         }
     }
 
-  g_array_remove_index (tiler->placed, index);
+  g_array_remove_index (tiler->current->placed, index);
   XFlush (gdk_x11_get_default_xdisplay ());
 
   g_free (rects);
@@ -574,7 +587,7 @@ static void
 add_window (TileflipTiler *tiler,
             gulong         xid)
 {
-  guint         n = tiler->placed->len;
+  guint         n = tiler->current->placed->len;
   TileflipRect  new_rect;
   guint         i;
 
@@ -590,7 +603,7 @@ add_window (TileflipTiler *tiler,
       guint         split_index = 0;
 
       for (i = 0; i < n; i++)
-        rects[i] = g_array_index (tiler->placed, PlacedWindow, i).rect;
+        rects[i] = g_array_index (tiler->current->placed, PlacedWindow, i).rect;
 
       if (!tileflip_reconcile_add (rects, n, tiler->min_width, tiler->min_height,
                                    &new_rect, &split_index, changed))
@@ -605,7 +618,7 @@ add_window (TileflipTiler *tiler,
         g_printerr ("TileFlip [debug]: adding 0x%lx at (%d,%d) %dx%d "
                     "(split of 0x%lx, %u window(s) before)\n",
                     xid, new_rect.x, new_rect.y, new_rect.width, new_rect.height,
-                    g_array_index (tiler->placed, PlacedWindow, split_index).xid,
+                    g_array_index (tiler->current->placed, PlacedWindow, split_index).xid,
                     n);
 
       for (i = 0; i < n; i++)
@@ -615,7 +628,7 @@ add_window (TileflipTiler *tiler,
           if (!changed[i])
             continue;
 
-          placed = &g_array_index (tiler->placed, PlacedWindow, i);
+          placed = &g_array_index (tiler->current->placed, PlacedWindow, i);
           placed->rect = rects[i];
           apply_geometry (tiler, placed->xid, &placed->rect);
         }
@@ -642,7 +655,7 @@ add_window (TileflipTiler *tiler,
           saved.was_maximized = wnck_window_is_maximized (wnck_window);
         }
 
-      g_array_append_val (tiler->saved, saved);
+      g_array_append_val (tiler->current->saved, saved);
     }
 
   {
@@ -650,7 +663,7 @@ add_window (TileflipTiler *tiler,
 
     placed.xid = xid;
     placed.rect = new_rect;
-    g_array_append_val (tiler->placed, placed);
+    g_array_append_val (tiler->current->placed, placed);
   }
 
   apply_geometry (tiler, xid, &new_rect);
@@ -665,14 +678,14 @@ add_window (TileflipTiler *tiler,
 static gboolean
 reconcile_lifecycle (TileflipTiler *tiler)
 {
-  gint    active_workspace = current_workspace_number (tiler);
+  gint    active_workspace = tiler->current != NULL ? tiler->current->number : -1;
   gboolean changed = FALSE;
   guint   i, n_records;
 
   /* Windows that left the layout. */
-  for (i = tiler->placed->len; i-- > 0; )
+  for (i = tiler->current->placed->len; i-- > 0; )
     {
-      gulong              xid = g_array_index (tiler->placed, PlacedWindow, i).xid;
+      gulong              xid = g_array_index (tiler->current->placed, PlacedWindow, i).xid;
       const TileflipWindow *record = find_record (tiler, xid);
 
       if (record_eligible (tiler, record, active_workspace))
@@ -731,7 +744,7 @@ reconcile_lifecycle (TileflipTiler *tiler)
 static gboolean
 workarea_changed (TileflipTiler *tiler)
 {
-  gint          active_workspace = current_workspace_number (tiler);
+  gint          active_workspace = tiler->current != NULL ? tiler->current->number : -1;
   TileflipRect  area;
 
   if (active_workspace < 0)
@@ -767,20 +780,20 @@ workarea_changed (TileflipTiler *tiler)
 static void
 relayout (TileflipTiler *tiler)
 {
-  gint           active_workspace = current_workspace_number (tiler);
+  gint           active_workspace = tiler->current != NULL ? tiler->current->number : -1;
   guint          n, i;
   TileflipRect  *rects;
 
   /* Drop the placed windows that left, so no space is reserved for them. */
-  for (i = tiler->placed->len; i-- > 0; )
+  for (i = tiler->current->placed->len; i-- > 0; )
     {
-      gulong xid = g_array_index (tiler->placed, PlacedWindow, i).xid;
+      gulong xid = g_array_index (tiler->current->placed, PlacedWindow, i).xid;
 
       if (!record_eligible (tiler, find_record (tiler, xid), active_workspace))
-        g_array_remove_index (tiler->placed, i);
+        g_array_remove_index (tiler->current->placed, i);
     }
 
-  n = tiler->placed->len;
+  n = tiler->current->placed->len;
   if (n == 0)
     return;
 
@@ -804,7 +817,7 @@ relayout (TileflipTiler *tiler)
 
   for (i = 0; i < n; i++)
     {
-      PlacedWindow *placed = &g_array_index (tiler->placed, PlacedWindow, i);
+      PlacedWindow *placed = &g_array_index (tiler->current->placed, PlacedWindow, i);
 
       placed->rect = rects[i];
       apply_geometry (tiler, placed->xid, &placed->rect);
@@ -841,7 +854,7 @@ on_screen_event (GIOChannel   *channel,
         poke = TRUE; /* the workarea changed (panel struts, monitors) */
     }
 
-  if (poke && tiler->tiled)
+  if (poke && tiler->current->tiled)
     tiler->last_event_us = g_get_monotonic_time ();
 
   return G_SOURCE_CONTINUE;
@@ -902,7 +915,7 @@ reconcile_now (TileflipTiler *tiler)
 
   /* 3. Interactive gesture reconciliation. */
   {
-  guint          n = tiler->placed->len;
+  guint          n = tiler->current->placed->len;
   TileflipRect  *rects;
   TileflipRect  *actual;
   gboolean      *valid;
@@ -923,7 +936,7 @@ reconcile_now (TileflipTiler *tiler)
 
   for (i = 0; i < n; i++)
     {
-      PlacedWindow *placed = &g_array_index (tiler->placed, PlacedWindow, i);
+      PlacedWindow *placed = &g_array_index (tiler->current->placed, PlacedWindow, i);
       WnckWindow   *wnck_window;
 
       rects[i] = placed->rect;
@@ -992,7 +1005,7 @@ reconcile_now (TileflipTiler *tiler)
       for (i = 0; i < n; i++)
         {
           if (valid[i])
-            g_array_index (tiler->placed, PlacedWindow, i).rect = actual[i];
+            g_array_index (tiler->current->placed, PlacedWindow, i).rect = actual[i];
         }
 
       goto out;
@@ -1008,7 +1021,7 @@ reconcile_now (TileflipTiler *tiler)
           gchar *a = tileflip_rect_to_string (&actual[moved]);
 
           g_printerr ("TileFlip [debug]: gesture RESIZE 0x%lx: model %s, user %s\n",
-                      g_array_index (tiler->placed, PlacedWindow, moved).xid, m, a);
+                      g_array_index (tiler->current->placed, PlacedWindow, moved).xid, m, a);
           g_free (m);
           g_free (a);
         }
@@ -1027,7 +1040,7 @@ reconcile_now (TileflipTiler *tiler)
           gchar *a = tileflip_rect_to_string (&actual[moved]);
 
           g_printerr ("TileFlip [debug]: gesture MOVE 0x%lx: model %s, user %s\n",
-                      g_array_index (tiler->placed, PlacedWindow, moved).xid, m, a);
+                      g_array_index (tiler->current->placed, PlacedWindow, moved).xid, m, a);
           g_free (m);
           g_free (a);
         }
@@ -1047,7 +1060,7 @@ reconcile_now (TileflipTiler *tiler)
     {
       WnckWindow *wnck_window;
 
-      g_array_index (tiler->placed, PlacedWindow, i).rect = rects[i];
+      g_array_index (tiler->current->placed, PlacedWindow, i).rect = rects[i];
 
       if (!changed[i] || !valid[i])
         continue;
@@ -1056,7 +1069,7 @@ reconcile_now (TileflipTiler *tiler)
         continue; /* already there: never fight reality */
 
       wnck_window = tileflip_window_list_find_wnck (tiler->list,
-                     g_array_index (tiler->placed, PlacedWindow, i).xid);
+                     g_array_index (tiler->current->placed, PlacedWindow, i).xid);
       if (wnck_window == NULL)
         continue;
 
@@ -1083,7 +1096,7 @@ monitor_tick (gpointer user_data)
 {
   TileflipTiler *tiler = user_data;
 
-  if (!tiler->tiled)
+  if (!tiler->current->tiled)
     return G_SOURCE_REMOVE;
 
   if (g_get_monotonic_time () - tiler->last_event_us >= TILEFLIP_SETTLE_US)
@@ -1121,6 +1134,50 @@ stop_monitoring (TileflipTiler *tiler)
   tileflip_window_list_set_callback (tiler->list, NULL, NULL);
 }
 
+/* Frees one workspace state. */
+static void
+workspace_state_free (TileflipWorkspaceState *state)
+{
+  if (state == NULL)
+    return;
+
+  g_array_unref (state->saved);
+  g_array_unref (state->placed);
+  g_free (state);
+}
+
+/*
+ * The tiling state of a workspace, created on first use: the workspace
+ * keeps its own saved originals and live layout model, independent from
+ * every other workspace.
+ */
+static TileflipWorkspaceState *
+workspace_state_get (TileflipTiler *tiler,
+                    gint           number)
+{
+  TileflipWorkspaceState *state;
+
+  state = g_hash_table_lookup (tiler->workspaces,
+                               GINT_TO_POINTER (number));
+
+  if (state == NULL)
+    {
+      state = g_new0 (TileflipWorkspaceState, 1);
+      state->number = number;
+      state->saved = g_array_new (FALSE, FALSE, sizeof (SavedWindow));
+      state->placed = g_array_new (FALSE, FALSE, sizeof (PlacedWindow));
+      state->tiled = FALSE;
+
+      g_hash_table_insert (tiler->workspaces,
+                           GINT_TO_POINTER (number), state);
+    }
+
+  /* The tiler works on one workspace at a time. */
+  tiler->current = state;
+
+  return state;
+}
+
 TileflipTiler *
 tileflip_tiler_new (TileflipWindowList *list)
 {
@@ -1130,8 +1187,7 @@ tileflip_tiler_new (TileflipWindowList *list)
 
   tiler = g_new0 (TileflipTiler, 1);
   tiler->list = list;
-  tiler->saved = g_array_new (FALSE, FALSE, sizeof (SavedWindow));
-  tiler->placed = g_array_new (FALSE, FALSE, sizeof (PlacedWindow));
+  tiler->workspaces = g_hash_table_new_full (NULL, NULL, NULL, (GDestroyNotify) workspace_state_free);
   tiler->pending = g_array_new (FALSE, FALSE, sizeof (PendingApply));
   tiler->config = tileflip_config_new ();
 
@@ -1170,8 +1226,39 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
   g_return_val_if_fail (tiler != NULL, FALSE);
   g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
 
-  /* Repeated activation must not re-save the tiled geometry as original. */
-  if (tiler->tiled)
+  /*
+   * Bind to the workspace we are tiling BEFORE anything else — even
+   * before the "already tiled" check: that check must look at THIS
+   * workspace's state, not at whichever workspace was tiled last.
+   */
+  {
+    gint workspace = -1;
+
+    {
+      WnckScreen    *screen = tileflip_window_list_get_screen (tiler->list);
+      WnckWorkspace *active;
+
+      wnck_screen_force_update (screen);
+      active = wnck_screen_get_active_workspace (screen);
+
+      if (active != NULL)
+        workspace = wnck_workspace_get_number (active);
+    }
+
+    if (workspace < 0)
+      {
+        g_set_error (error, TILEFLIP_TILER_ERROR,
+                     TILEFLIP_TILER_ERROR_NO_WORKAREA,
+                     "no active workspace");
+        return FALSE;
+      }
+
+    workspace_state_get (tiler, workspace);
+  }
+
+  /* NOW the check: is THIS workspace already tiled? Repeated activation
+   * must not re-save the tiled geometry as original. */
+  if (tiler->current->tiled)
     return TRUE;
 
   gdk_display = gdk_display_get_default ();
@@ -1293,7 +1380,7 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
       wait_unmaximized (tiler->list, maximized);
 
     /* Save the originals, reading the live (now floating) state. */
-    g_array_set_size (tiler->saved, 0);
+    g_array_set_size (tiler->current->saved, 0);
     for (i = 0; i < candidates->len; i++)
       {
         SavedWindow  saved;
@@ -1320,7 +1407,7 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
                                     &saved.rect.x, &saved.rect.y,
                                     &saved.rect.width, &saved.rect.height);
 
-        g_array_append_val (tiler->saved, saved);
+        g_array_append_val (tiler->current->saved, saved);
       }
 
     g_array_unref (maximized);
@@ -1347,17 +1434,17 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
   XFlush (xdisplay);
 
   /* The live layout model, and the interactive supervision. */
-  g_array_set_size (tiler->placed, 0);
+  g_array_set_size (tiler->current->placed, 0);
   for (i = 0; i < candidates->len; i++)
     {
       PlacedWindow placed;
 
       placed.xid = g_array_index (candidates, gulong, i);
       placed.rect = rects[i];
-      g_array_append_val (tiler->placed, placed);
+      g_array_append_val (tiler->current->placed, placed);
     }
 
-  tiler->tiled = TRUE;
+  tiler->current->tiled = TRUE;
   start_monitoring (tiler);
 
   g_free (rects);
@@ -1376,17 +1463,30 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
   g_return_val_if_fail (tiler != NULL, FALSE);
   g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
 
+  /* Bind to the workspace we are on: THAT workspace is the one whose
+   * tiling gets disabled, leaving the others untouched. */
+  {
+    WnckScreen    *screen = tileflip_window_list_get_screen (tiler->list);
+    WnckWorkspace *active;
+
+    wnck_screen_force_update (screen);
+    active = wnck_screen_get_active_workspace (screen);
+
+    if (active != NULL)
+      workspace_state_get (tiler, wnck_workspace_get_number (active));
+  }
+
   /* Restoring when not tiled is a no-op, not an error. */
-  if (!tiler->tiled)
+  if (tiler->current == NULL || !tiler->current->tiled)
     return TRUE;
 
   xdisplay = gdk_x11_get_default_xdisplay ();
 
   stop_monitoring (tiler);
 
-  for (i = 0; i < tiler->saved->len; i++)
+  for (i = 0; i < tiler->current->saved->len; i++)
     {
-      const SavedWindow *saved = &g_array_index (tiler->saved, SavedWindow, i);
+      const SavedWindow *saved = &g_array_index (tiler->current->saved, SavedWindow, i);
       WnckWindow         *wnck_window;
 
       /* Windows closed while tiled are gone; skip them. */
@@ -1407,10 +1507,10 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
 
   XFlush (xdisplay);
 
-  g_array_set_size (tiler->saved, 0);
-  g_array_set_size (tiler->placed, 0);
+  g_array_set_size (tiler->current->saved, 0);
+  g_array_set_size (tiler->current->placed, 0);
   g_array_set_size (tiler->pending, 0);
-  tiler->tiled = FALSE;
+  tiler->current->tiled = FALSE;
 
   return TRUE;
 }
@@ -1425,8 +1525,7 @@ tileflip_tiler_free (TileflipTiler *tiler)
   stop_monitoring (tiler);
 
   tileflip_config_free (tiler->config);
-  g_array_unref (tiler->saved);
-  g_array_unref (tiler->placed);
+  g_hash_table_destroy (tiler->workspaces);
   g_array_unref (tiler->pending);
   g_free (tiler);
 }
@@ -1436,7 +1535,38 @@ tileflip_tiler_is_tiled (const TileflipTiler *tiler)
 {
   g_return_val_if_fail (tiler != NULL, FALSE);
 
-  return tiler->tiled;
+  if (tiler->current == NULL)
+    return FALSE;
+
+  return tiler->current->tiled;
+}
+
+gint
+tileflip_tiler_workspace (const TileflipTiler *tiler)
+{
+  g_return_val_if_fail (tiler != NULL, -1);
+
+  if (tiler->current == NULL)
+    return -1;
+
+  return tiler->current->number;
+}
+
+gboolean
+tileflip_tiler_workspace_tiled (const TileflipTiler *tiler,
+                               gint                workspace)
+{
+  TileflipWorkspaceState *state;
+
+  g_return_val_if_fail (tiler != NULL, FALSE);
+
+  if (workspace < 0)
+    return FALSE;
+
+  state = g_hash_table_lookup (tiler->workspaces,
+                              GINT_TO_POINTER (workspace));
+
+  return state != NULL && state->tiled;
 }
 
 guint
@@ -1444,7 +1574,7 @@ tileflip_tiler_n_saved (const TileflipTiler *tiler)
 {
   g_return_val_if_fail (tiler != NULL, 0);
 
-  return tiler->saved->len;
+  return tiler->current->saved->len;
 }
 
 const TileflipLayoutInfo *
@@ -1468,7 +1598,7 @@ tileflip_tiler_n_placed (const TileflipTiler *tiler)
 {
   g_return_val_if_fail (tiler != NULL, 0);
 
-  return tiler->placed->len;
+  return tiler->current->placed->len;
 }
 
 const TileflipRect *
@@ -1480,10 +1610,10 @@ tileflip_tiler_get_placed (const TileflipTiler *tiler,
 
   g_return_val_if_fail (tiler != NULL, NULL);
 
-  if (index >= tiler->placed->len)
+  if (index >= tiler->current->placed->len)
     return NULL;
 
-  placed = &g_array_index (tiler->placed, PlacedWindow, index);
+  placed = &g_array_index (tiler->current->placed, PlacedWindow, index);
 
   if (out_xid != NULL)
     *out_xid = placed->xid;
@@ -1505,7 +1635,7 @@ tileflip_tiler_dump (const TileflipTiler *tiler)
   g_string_append_printf (dump, "workarea %s\n", area);
   g_free (area);
 
-  if (!tiler->tiled)
+  if (!tiler->current->tiled)
     {
       g_string_append (dump, "mode: not tiled\n");
       return g_string_free (dump, FALSE);
@@ -1513,11 +1643,11 @@ tileflip_tiler_dump (const TileflipTiler *tiler)
 
   g_string_append_printf (dump, "mode: tiled, %ux%u grid, %u saved\n",
                           tiler->layout.cols, tiler->layout.rows,
-                          tiler->saved->len);
+                          tiler->current->saved->len);
 
-  for (i = 0; i < tiler->saved->len; i++)
+  for (i = 0; i < tiler->current->saved->len; i++)
     {
-      const SavedWindow *saved = &g_array_index (tiler->saved, SavedWindow, i);
+      const SavedWindow *saved = &g_array_index (tiler->current->saved, SavedWindow, i);
       gchar             *rect = tileflip_rect_to_string (&saved->rect);
 
       g_string_append_printf (dump, "  saved 0x%lx %s%s\n",
@@ -1526,9 +1656,9 @@ tileflip_tiler_dump (const TileflipTiler *tiler)
       g_free (rect);
     }
 
-  for (i = 0; i < tiler->placed->len; i++)
+  for (i = 0; i < tiler->current->placed->len; i++)
     {
-      const PlacedWindow *placed = &g_array_index (tiler->placed, PlacedWindow, i);
+      const PlacedWindow *placed = &g_array_index (tiler->current->placed, PlacedWindow, i);
       gchar              *rect = tileflip_rect_to_string (&placed->rect);
 
       g_string_append_printf (dump, "  tiled 0x%lx %s\n", placed->xid, rect);

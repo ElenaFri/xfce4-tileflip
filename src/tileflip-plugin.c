@@ -47,6 +47,10 @@ typedef struct _TileflipPlugin
   XfconfChannel      *channel;
   TileflipConfig     *config;
 
+  /* Per-workspace state: the button reflects the workspace it was
+   * activated on, not a global position. */
+  gint                active_workspace;  /* -1 = unknown yet */
+
   /* Global keyboard shortcut, grabbed on the root window. */
   guint               key_code;
   GdkModifierType     key_mods;
@@ -57,6 +61,7 @@ typedef struct _TileflipPlugin
 
 /* Forward declarations. */
 static void     tileflip_plugin_construct    (XfcePanelPlugin *panel_plugin);
+static void     tileflip_plugin_update_appearance (TileflipPlugin *tileflip);
 static void     tileflip_plugin_toggled      (GtkToggleButton *button,
                                               TileflipPlugin  *tileflip);
 static gboolean tileflip_plugin_size_changed (XfcePanelPlugin *panel_plugin,
@@ -178,6 +183,100 @@ tileflip_plugin_channel_changed (XfconfChannel *channel,
   tileflip_plugin_apply_config (tileflip);
 }
 
+/* ---------- per-workspace gating ---------- */
+
+/*
+ * Whether the toggle is allowed on the workspace the user is on: a
+ * workspace with tiling disabled in the preferences refuses to be tiled,
+ * which keeps the reserved workspace's saved originals safe.
+ */
+static gboolean
+tileflip_plugin_workspace_allows_tiling (TileflipPlugin *tileflip)
+{
+  TileflipWorkspaceConfig *workspace;
+  gboolean                 enabled;
+
+  if (tileflip->active_workspace < 0)
+    return FALSE;
+
+  workspace = tileflip_prefs_load_workspace (tileflip->channel,
+                                              tileflip->active_workspace);
+  enabled = workspace->enabled;
+  tileflip_workspace_config_free (workspace);
+
+  return enabled;
+}
+
+/* The workspace the user is currently on, refreshed from the window
+ * manager. -1 when it cannot be determined yet. */
+static gint
+tileflip_plugin_current_workspace (TileflipPlugin *tileflip)
+{
+  /* Lazy creation: reading the active workspace needs the discovery. */
+  if (tileflip->windows == NULL)
+    {
+      tileflip->windows = tileflip_window_list_new ();
+      tileflip->tiler = tileflip_tiler_new (tileflip->windows);
+      tileflip_tiler_set_config (tileflip->tiler, tileflip->config);
+    }
+
+  {
+    WnckScreen    *screen = tileflip_window_list_get_screen (tileflip->windows);
+    WnckWorkspace *active = wnck_screen_get_active_workspace (screen);
+
+    return active != NULL ? wnck_workspace_get_number (active) : -1;
+  }
+}
+
+/*
+ * Syncs the button with the workspace the user is on: pressed when the
+ * tiling is active on THIS workspace, released otherwise. The engine's
+ * per-workspace state is consulted directly — the button always reflects
+ * the workspace the user is currently viewing, whatever the engine's
+ * internal binding is.
+ */
+static void
+tileflip_plugin_sync_button (TileflipPlugin *tileflip)
+{
+  gboolean is_tiled_here;
+
+  tileflip->active_workspace = tileflip_plugin_current_workspace (tileflip);
+
+  is_tiled_here = tileflip->tiler != NULL
+                    && tileflip_tiler_workspace_tiled (tileflip->tiler,
+                                                     tileflip->active_workspace);
+
+  /* gtk_toggle_button_set_active fires "toggled"; block it — this is a
+   * visual refresh, not a user action. */
+  g_signal_handlers_block_by_func (tileflip->button,
+                                    G_CALLBACK (tileflip_plugin_toggled),
+                                    tileflip);
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (tileflip->button),
+                                is_tiled_here);
+  g_signal_handlers_unblock_by_func (tileflip->button,
+                                      G_CALLBACK (tileflip_plugin_toggled),
+                                      tileflip);
+
+  tileflip_state_set_mode (
+      tileflip->state,
+      is_tiled_here ? TILEFLIP_MODE_TILING : TILEFLIP_MODE_NORMAL);
+  tileflip_plugin_update_appearance (tileflip);
+}
+
+/* wnck fires this on every workspace switch. */
+static void
+tileflip_plugin_workspace_changed (WnckScreen    *screen,
+                                   WnckWorkspace *previously_active_space,
+                                   TileflipPlugin *tileflip)
+{
+  (void) screen;
+  (void) previously_active_space;
+
+  /* Never touch the layout: the tiling stays on the workspace it was
+   * activated on; the button only *reflects* where we are. */
+  tileflip_plugin_sync_button (tileflip);
+}
+
 /* ---------- toggle & lifecycle ---------- */
 
 /* Refresh the icon and tooltip from the current mode. */
@@ -196,7 +295,9 @@ tileflip_plugin_update_appearance (TileflipPlugin *tileflip)
   g_free (tooltip);
 }
 
-/* The button was toggled (mouse or keyboard): sync the model, refresh visuals. */
+/* The button was toggled (mouse or keyboard). Tiling is per-workspace:
+ * the activation is refused on a workspace the preferences disabled, and
+ * the engine's saved originals always belong to one workspace only. */
 static void
 tileflip_plugin_toggled (GtkToggleButton *button,
                          TileflipPlugin  *tileflip)
@@ -205,21 +306,45 @@ tileflip_plugin_toggled (GtkToggleButton *button,
                         ? TILEFLIP_MODE_TILING
                         : TILEFLIP_MODE_NORMAL;
 
-  tileflip_state_set_mode (tileflip->state, mode);
-  tileflip_plugin_update_appearance (tileflip);
+  tileflip->active_workspace = tileflip_plugin_current_workspace (tileflip);
 
-  /* Drive the tiling engine. */
   if (mode == TILEFLIP_MODE_TILING)
     {
       GError *error = NULL;
 
-      /* Lazy creation: no window monitoring until the first activation. */
-      if (tileflip->windows == NULL)
+      /* A workspace the user did not reserve refuses tiling: no risk of
+       * overwriting the reserved workspace's saved originals. */
+      if (!tileflip_plugin_workspace_allows_tiling (tileflip))
         {
-          tileflip->windows = tileflip_window_list_new ();
-          tileflip->tiler = tileflip_tiler_new (tileflip->windows);
-          tileflip_tiler_set_config (tileflip->tiler, tileflip->config);
+          gchar *tooltip;
+
+          /* Release the button: the refusal is visible, the tooltip says
+           * why. */
+          g_signal_handlers_block_by_func (tileflip->button,
+                                          G_CALLBACK (tileflip_plugin_toggled),
+                                          tileflip);
+          gtk_toggle_button_set_active (button, FALSE);
+          g_signal_handlers_unblock_by_func (tileflip->button,
+                                            G_CALLBACK (tileflip_plugin_toggled),
+                                            tileflip);
+
+          tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_NORMAL);
+
+          tooltip = g_strdup_printf (
+              "TileFlip: tiling is disabled for workspace %d "
+              "(enable it in Properties → Workspaces)",
+              tileflip->active_workspace + 1);
+          gtk_widget_set_tooltip_text (tileflip->button, tooltip);
+          g_free (tooltip);
+
+          return;
         }
+
+      /* The engine manages per-workspace state: activating here tiles
+       * THIS workspace, leaving any previously tiled workspace untouched. */
+
+      tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_TILING);
+      tileflip_plugin_update_appearance (tileflip);
 
       if (!tileflip_tiler_tile (tileflip->tiler, &error))
         {
@@ -227,11 +352,18 @@ tileflip_plugin_toggled (GtkToggleButton *button,
           g_error_free (error);
         }
     }
-  else if (tileflip->tiler != NULL)
+  else
     {
       GError *error = NULL;
 
-      if (!tileflip_tiler_restore (tileflip->tiler, &error))
+      tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_NORMAL);
+      tileflip_plugin_update_appearance (tileflip);
+
+      /* restore() binds to the active workspace: it only disables the
+       * tiling of the workspace the user is on, leaving the others
+       * untouched (a no-op when this workspace is not tiled). */
+      if (tileflip->tiler != NULL
+          && !tileflip_tiler_restore (tileflip->tiler, &error))
         {
           g_warning ("TileFlip: restore failed: %s", error->message);
           g_error_free (error);
@@ -345,6 +477,14 @@ tileflip_plugin_construct (XfcePanelPlugin *panel_plugin)
                     G_CALLBACK (tileflip_plugin_size_changed), tileflip);
   g_signal_connect (panel_plugin, "free-data",
                     G_CALLBACK (tileflip_plugin_free), tileflip);
+
+  /* Per-workspace state: the discovery layer is created eagerly to
+   * observe the active workspace, and the button follows it. */
+  tileflip->active_workspace = -1;
+  tileflip->active_workspace = tileflip_plugin_current_workspace (tileflip);
+  g_signal_connect (tileflip_window_list_get_screen (tileflip->windows),
+                    "active-workspace-changed",
+                    G_CALLBACK (tileflip_plugin_workspace_changed), tileflip);
 
   /* The global keyboard shortcut: grab on the root window. */
   tileflip->key_filter = tileflip_plugin_key_filter;
