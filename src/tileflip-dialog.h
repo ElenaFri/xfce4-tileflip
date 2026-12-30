@@ -20,8 +20,7 @@ G_BEGIN_DECLS
 /* The dialog itself: instant apply, the XFCE convention. */
 GtkWidget *tileflip_dialog_new (gpointer         panel_plugin,
                                 gpointer         channel,
-                                TileflipConfig  *config,
-                                gint             n_workspaces);
+                                TileflipConfig  *config);
 
 G_END_DECLS
 

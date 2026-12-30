@@ -1235,11 +1235,11 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
     gint workspace = -1;
 
     {
-      WnckScreen    *screen = tileflip_window_list_get_screen (tiler->list);
+      WnckScreen    *ws_screen = tileflip_window_list_get_screen (tiler->list);
       WnckWorkspace *active;
 
-      wnck_screen_force_update (screen);
-      active = wnck_screen_get_active_workspace (screen);
+      wnck_screen_force_update (ws_screen);
+      active = wnck_screen_get_active_workspace (ws_screen);
 
       if (active != NULL)
         workspace = wnck_workspace_get_number (active);

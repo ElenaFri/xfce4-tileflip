@@ -395,18 +395,9 @@ tileflip_plugin_configure (XfcePanelPlugin *panel_plugin,
                            TileflipPlugin  *tileflip)
 {
   GtkWidget *dialog;
-  gint       n_workspaces = 5; /* fallback when the screen is unknown yet */
-
-  if (tileflip->windows != NULL)
-    {
-      WnckScreen *screen = tileflip_window_list_get_screen (tileflip->windows);
-
-      if (screen != NULL)
-        n_workspaces = MAX (wnck_screen_get_workspace_count (screen), 1);
-    }
 
   dialog = tileflip_dialog_new (panel_plugin, tileflip->channel,
-                                tileflip->config, n_workspaces);
+                                tileflip->config);
 
   g_signal_connect_swapped (dialog, "delete-event",
                             G_CALLBACK (gtk_widget_destroy), dialog);
