@@ -141,7 +141,8 @@ jobs:
             export ASAN_OPTIONS=detect_leaks=1
             export LSAN_OPTIONS=suppressions=tools/lsan-suppressions.txt
             for demo in tile-demo csd-demo gapresize-demo gap-demo \
-                        maxsplit-demo maximized-demo memory-demo fill-demo; do
+                        maxsplit-demo maximized-demo memory-demo fill-demo \
+                        edge-demo; do
               echo "=== $demo"
               timeout 180 "./build/tools/tileflip-$demo" || exit 1
             done

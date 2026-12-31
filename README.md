@@ -26,9 +26,12 @@ Native C, GTK 3, X11 / Xfwm4. No Python, no background daemon.
   respected, and the invisible CSD shadow of modern GTK/Chromium apps
   (gedit, Zed, Brave…) compensated so the visible content really fills
   its slot. A chosen arrangement that cannot fit falls back to an
-  adaptive grid instead of refusing to tile.
-- **Exact restore** — original geometries and maximized states come back
-  to the pixel, however often you toggle.
+  adaptive grid instead of refusing to tile; when even the adaptive grid
+  cannot respect every minimum (windows larger than the screen), the
+  toggle refuses — the button springs back, the tooltip says why, and
+  nothing moves.
+- **Exact restore** — original geometries, maximized states and the
+  keyboard focus come back exactly, however often you toggle.
 - **Interactive** — drag a boundary and the whole grid follows; drop a
   window onto another to swap them.
 - **Automatic lifecycle** — windows opened, closed, minimized, fullscreen
@@ -64,9 +67,7 @@ Then: right-click the panel → **Add New Items…** → **TileFlip**.
 ## Limitations
 
 - Single-monitor setups only.
-- Tiling needs at least two windows: with a single window, the window
-  manager does not publish the stacking list the engine reads.
-- Z-order and keyboard focus are not preserved across tile/restore.
+- Z-order is not preserved across tile/restore; keyboard focus is.
 - X11 only — by design, matching the Xfwm4 target.
 
 The pure core (model, layouts, reconciliation) is GLib-only C with 100%

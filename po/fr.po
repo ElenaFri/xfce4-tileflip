@@ -142,6 +142,14 @@ msgstr "_Fermer"
 msgid "TileFlip: tiling is disabled for workspace %d"
 msgstr "TileFlip : le tuilage est désactivé pour l'espace de travail %d"
 
+#: src/tileflip-plugin.c:393
+msgid "TileFlip: no arrangement fits these windows' minimum sizes"
+msgstr "TileFlip : aucune disposition ne respecte les tailles minimales de ces fenêtres"
+
+#: src/tileflip-plugin.c:396
+msgid "TileFlip: tiling is not available right now"
+msgstr "TileFlip : le tuilage n'est pas disponible pour le moment"
+
 #~ msgid "Side by side (horizontal)"
 #~ msgstr "Côte à côte (horizontal)"
 

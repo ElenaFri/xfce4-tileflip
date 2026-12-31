@@ -62,6 +62,9 @@ struct _TileflipWindow
   gint               workspace;     /* -1 = all workspaces (sticky) */
   TileflipWindowType type;
   gboolean           skip_tasklist; /* asked not to appear in taskbars */
+  gboolean           transient;     /* transient-for another window (WM_TRANSIENT_FOR):
+                                       a dialog-like window even when its type is
+                                       NORMAL; excluded when dialogs are excluded */
 };
 
 TileflipWindow  *tileflip_window_new            (void);

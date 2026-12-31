@@ -135,3 +135,11 @@ msgstr ""
 #, c-format
 msgid "TileFlip: tiling is disabled for workspace %d"
 msgstr ""
+
+#: src/tileflip-plugin.c:393
+msgid "TileFlip: no arrangement fits these windows' minimum sizes"
+msgstr ""
+
+#: src/tileflip-plugin.c:396
+msgid "TileFlip: tiling is not available right now"
+msgstr ""

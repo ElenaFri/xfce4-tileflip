@@ -66,6 +66,28 @@ test_one_window (void)
   g_assert_cmpuint (info.placed, ==, 1);
 }
 
+/* One window gets the whole area with a margin kept around it and a gap
+ * insetting it — the single-window layout honours the preferences too. */
+static void
+test_one_window_gap_margin (void)
+{
+  TileflipRect rects[1];
+  TileflipLayoutInfo info;
+
+  g_assert_true (tileflip_layout_compute_full (
+      &AREA, 1, TILEFLIP_LAYOUT_ADAPTIVE, TILEFLIP_ORIENTATION_HORIZONTAL,
+      6, 10, MIN_W, MIN_H, rects, &info));
+
+  g_assert_cmpint (rects[0].x, ==, AREA.x + 10 + 6 / 2);
+  g_assert_cmpint (rects[0].y, ==, AREA.y + 10 + 6 / 2);
+  g_assert_cmpint (rects[0].width, ==, AREA.width - 2 * 10 - 6);
+  g_assert_cmpint (rects[0].height, ==, AREA.height - 2 * 10 - 6);
+
+  g_assert_cmpuint (info.rows, ==, 1);
+  g_assert_cmpuint (info.cols, ==, 1);
+  g_assert_cmpuint (info.placed, ==, 1);
+}
+
 /* Two windows: side by side, equal halves. */
 static void
 test_two_windows (void)
@@ -587,6 +609,7 @@ main (int argc, char *argv[])
   g_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/tileflip/layout/one-window", test_one_window);
+  g_test_add_func ("/tileflip/layout/one-window-gap-margin", test_one_window_gap_margin);
   g_test_add_func ("/tileflip/layout/two-windows", test_two_windows);
   g_test_add_func ("/tileflip/layout/two-windows-stacked-fallback", test_two_windows_stacked_fallback);
   g_test_add_func ("/tileflip/layout/three-windows", test_three_windows);

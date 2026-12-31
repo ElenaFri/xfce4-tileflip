@@ -19,7 +19,7 @@ tileflip_tile_demo = executable(
 tileflip_test_window = executable(
   'tileflip-test-window',
   'tileflip-test-window.c',
-  dependencies: gtk_dep,
+  dependencies: [gtk_dep, x11_dep],
   install: false,
 )
 
@@ -152,6 +152,16 @@ tileflip_fill_demo = executable(
   'tileflip-fill-demo',
   'tileflip-fill-demo.c',
   dependencies: [tileflip_engine_dep, x11_dep],
+  install: false,
+)
+
+# Verification driver for the edge-case contracts: a lone window fills
+# the workarea, the keyboard focus is restored on disable, and a
+# WM_TRANSIENT_FOR satellite is excluded like a dialog.
+tileflip_edge_demo = executable(
+  'tileflip-edge-demo',
+  'tileflip-edge-demo.c',
+  dependencies: [tileflip_engine_dep, gtk_dep],
   install: false,
 )
 

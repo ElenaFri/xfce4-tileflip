@@ -327,6 +327,30 @@ tileflip_plugin_update_appearance (TileflipPlugin *tileflip)
   g_free (tooltip);
 }
 
+/*
+ * Refuses an activation: the button springs back out, the state returns to
+ * normal (the icon follows), and the tooltip explains why. @reason is
+ * already translated by the caller.
+ */
+static void
+tileflip_plugin_refuse_tiling (TileflipPlugin *tileflip,
+                                const gchar    *reason)
+{
+  /* gtk_toggle_button_set_active fires "toggled"; block it — this is a
+   * correction, not a user action. */
+  g_signal_handlers_block_by_func (tileflip->button,
+                                    G_CALLBACK (tileflip_plugin_toggled),
+                                    tileflip);
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (tileflip->button), FALSE);
+  g_signal_handlers_unblock_by_func (tileflip->button,
+                                    G_CALLBACK (tileflip_plugin_toggled),
+                                    tileflip);
+
+  tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_NORMAL);
+  tileflip_plugin_update_appearance (tileflip);
+  gtk_widget_set_tooltip_text (tileflip->button, reason);
+}
+
 /* The button was toggled (mouse or keyboard). Tiling is per-workspace:
  * the activation is refused on a workspace the preferences disabled, and
  * the engine's saved originals always belong to one workspace only. */
@@ -350,22 +374,10 @@ tileflip_plugin_toggled (GtkToggleButton *button,
         {
           gchar *tooltip;
 
-          /* Release the button: the refusal is visible, the tooltip says
-           * why. */
-          g_signal_handlers_block_by_func (tileflip->button,
-                                          G_CALLBACK (tileflip_plugin_toggled),
-                                          tileflip);
-          gtk_toggle_button_set_active (button, FALSE);
-          g_signal_handlers_unblock_by_func (tileflip->button,
-                                            G_CALLBACK (tileflip_plugin_toggled),
-                                            tileflip);
-
-          tileflip_state_set_mode (tileflip->state, TILEFLIP_MODE_NORMAL);
-
           tooltip = g_strdup_printf (
               _("TileFlip: tiling is disabled for workspace %d"),
               tileflip->active_workspace + 1);
-          gtk_widget_set_tooltip_text (tileflip->button, tooltip);
+          tileflip_plugin_refuse_tiling (tileflip, tooltip);
           g_free (tooltip);
 
           return;
@@ -382,6 +394,21 @@ tileflip_plugin_toggled (GtkToggleButton *button,
 
       if (!tileflip_tiler_tile (tileflip->tiler, &error))
         {
+          /* The engine moved nothing — either no arrangement can respect
+           * the windows' minimum sizes (their dimensions leave no feasible
+           * layout), or the X session is not usable. The button must not
+           * stay pressed claiming a tiling that did not happen: spring it
+           * back and say why. */
+          if (g_error_matches (error, TILEFLIP_TILER_ERROR,
+                               TILEFLIP_TILER_ERROR_INFEASIBLE))
+            tileflip_plugin_refuse_tiling (
+                tileflip,
+                _("TileFlip: no arrangement fits these windows' minimum sizes"));
+          else
+            tileflip_plugin_refuse_tiling (
+                tileflip,
+                _("TileFlip: tiling is not available right now"));
+
           g_warning ("TileFlip: tiling failed: %s", error->message);
           g_error_free (error);
         }

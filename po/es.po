@@ -143,6 +143,14 @@ msgstr "_Cerrar"
 msgid "TileFlip: tiling is disabled for workspace %d"
 msgstr "TileFlip: el mosaico está desactivado para el área de trabajo %d"
 
+#: src/tileflip-plugin.c:393
+msgid "TileFlip: no arrangement fits these windows' minimum sizes"
+msgstr "TileFlip: ninguna distribución respeta los tamaños mínimos de estas ventanas"
+
+#: src/tileflip-plugin.c:396
+msgid "TileFlip: tiling is not available right now"
+msgstr "TileFlip: el mosaico no está disponible en este momento"
+
 #~ msgid "Side by side (horizontal)"
 #~ msgstr "Lado a lado (horizontal)"
 

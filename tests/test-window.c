@@ -32,6 +32,7 @@ test_new_defaults (void)
   g_assert_cmpint (window->workspace, ==, 0);
   g_assert_cmpint (window->type, ==, TILEFLIP_WINDOW_UNKNOWN);
   g_assert_false (window->skip_tasklist);
+  g_assert_false (window->transient);
 
   tileflip_window_free (window);
 }
@@ -56,6 +57,7 @@ test_copy_is_deep (void)
   window->workspace = 2;
   window->type = TILEFLIP_WINDOW_NORMAL;
   window->skip_tasklist = FALSE;
+  window->transient = TRUE;
 
   copy = tileflip_window_copy (window);
   tileflip_window_free (window); /* the copy must survive this */
@@ -73,6 +75,7 @@ test_copy_is_deep (void)
   g_assert_cmpint (copy->workspace, ==, 2);
   g_assert_cmpint (copy->type, ==, TILEFLIP_WINDOW_NORMAL);
   g_assert_false (copy->skip_tasklist);
+  g_assert_true (copy->transient);
 
   tileflip_window_free (copy);
 }

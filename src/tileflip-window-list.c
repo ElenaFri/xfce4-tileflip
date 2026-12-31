@@ -99,6 +99,12 @@ record_new_from_wnck (WnckWindow *wnck_window)
   record->skip_tasklist = (wnck_window_get_state (wnck_window)
                              & WNCK_WINDOW_STATE_SKIP_TASKLIST) != 0;
 
+  /* A window transient-for another (WM_TRANSIENT_FOR) is a satellite of its
+   * parent — a dialog, a tool window — even when its _NET_WM_WINDOW_TYPE is
+   * NORMAL. Record the fact so the eligibility filter can leave it out when
+   * the user excludes dialogs. */
+  record->transient = wnck_window_get_transient (wnck_window) != NULL;
+
   return record;
 }
 

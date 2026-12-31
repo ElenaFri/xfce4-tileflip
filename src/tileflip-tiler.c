@@ -82,6 +82,10 @@ struct _TileflipWorkspaceState
                                         layout, or the setting would not
                                         apply on re-activation */
   gint                    margin;    /* outer margin, same treatment */
+  gulong                  focus_xid; /* the window focused when this workspace
+                                        was tiled: re-activated on restore so
+                                        the keyboard focus comes back where the
+                                        user left it. 0 = none captured */
 };
 
 struct _TileflipTiler
@@ -652,11 +656,13 @@ record_eligible (const TileflipTiler *tiler,
   if (tileflip_config_excludes_class (tiler->config, record->wm_class))
     return FALSE;
 
-  /* Dialogs and transients are excluded by preference; utility windows
-   * with a NORMAL type but transient behaviour also leave here. */
+  /* Dialogs and transients are excluded by preference: the DIALOG and
+   * UTILITY window types, and any window flagged transient-for another
+   * (a NORMAL-typed satellite of its parent — WM_TRANSIENT_FOR). */
   if (tiler->config->exclude_dialogs
       && (record->type == TILEFLIP_WINDOW_DIALOG
-          || record->type == TILEFLIP_WINDOW_UTILITY))
+          || record->type == TILEFLIP_WINDOW_UTILITY
+          || record->transient))
     return FALSE;
 
   return TRUE;
@@ -945,7 +951,6 @@ workarea_changed (TileflipTiler *tiler)
   return TRUE;
 }
 
-/*
 /*
  * Computes the layout for the current workspace's arrangement, falling
  * back to the adaptive 2D layout when the chosen one cannot fit every
@@ -1574,6 +1579,19 @@ tileflip_tiler_tile (TileflipTiler  *tiler,
     return TRUE;
 
   /*
+   * Remember which window the user is working in BEFORE any geometry
+   * change: restore() gives the keyboard focus back to it, so disabling
+   * the tiling returns the user where they were — not to whatever window
+   * the window manager happened to restack last.
+   */
+  {
+    WnckScreen *ws_screen = tileflip_window_list_get_screen (tiler->list);
+    WnckWindow *focused = wnck_screen_get_active_window (ws_screen);
+
+    tiler->current->focus_xid = focused != NULL ? wnck_window_get_xid (focused) : 0;
+  }
+
+  /*
    * Capture the arrangement for THIS workspace: a later relayout (and the
    * fresh layout below) uses the workspace's own orientation, not whatever
    * another workspace was last tiled with. When the user changed the
@@ -1984,6 +2002,32 @@ tileflip_tiler_restore (TileflipTiler  *tiler,
     }
 
   XFlush (xdisplay);
+
+  /*
+   * Give the keyboard focus back to the window the user was working in
+   * when tiling was activated. A real server timestamp avoids the
+   * focus-stealing prevention ignoring the request, and a window that
+   * left for another workspace meanwhile is left alone — activating it
+   * would pull the user away from the desktop they are restoring.
+   */
+  if (tiler->current->focus_xid != 0)
+    {
+      WnckWindow *focused = tileflip_window_list_find_wnck (tiler->list,
+                                                            tiler->current->focus_xid);
+
+      if (focused != NULL)
+        {
+          WnckWorkspace *ws = wnck_window_get_workspace (focused);
+
+          if (ws != NULL
+              && wnck_workspace_get_number (ws) == tiler->current->number)
+            wnck_window_activate (
+                focused,
+                gdk_x11_get_server_time (gdk_get_default_root_window ()));
+        }
+
+      tiler->current->focus_xid = 0;
+    }
 
   /*
    * Keep the placed model (the tiled layout) so the next tile() can

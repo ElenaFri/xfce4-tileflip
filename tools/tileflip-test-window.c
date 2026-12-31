@@ -6,6 +6,7 @@
  * installed.
  *
  * Usage: tileflip-test-window TITLE [MAX_WIDTHxMAX_HEIGHT] [--csd]
+ *            [--transient]
  *
  * The optional size argument sets an X11 maximum size hint — exactly what
  * makes some real applications refuse to fill their tiled slot — e.g.
@@ -15,11 +16,21 @@
  * decorations and makes GTK publish _GTK_FRAME_EXTENTS (the invisible
  * shadow border) — reproducing the gap modern GTK apps leave when tiled.
  *
+ * --transient XID flags the window WM_TRANSIENT_FOR the given window,
+ * while keeping its _NET_WM_WINDOW_TYPE NORMAL: the satellite window
+ * some toolkits produce — a dialog-like window the tiling must exclude.
+ * The property is set before the window maps, the way a real client would,
+ * so the window manager and libwnck see it from the start. The parent must
+ * be a managed window libwnck knows, or the transiency stays invisible to
+ * wnck_window_get_transient().
+ *
  * Copyright (c) 2026 The TileFlip authors
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #include <gtk/gtk.h>
+#include <gdk/gdkx.h>
+#include <X11/Xlib.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -30,6 +41,7 @@ main (gint argc, gchar *argv[])
   GtkWidget *label;
   const gchar *title = (argc > 1) ? argv[1] : "TileFlip probe";
   gboolean csd = FALSE;
+  Window transient_for = None;
   gint i;
 
   gtk_init (&argc, &argv);
@@ -50,6 +62,13 @@ main (gint argc, gchar *argv[])
           gtk_header_bar_set_show_close_button (GTK_HEADER_BAR (header), TRUE);
           gtk_window_set_titlebar (GTK_WINDOW (window), header);
           csd = TRUE;
+          continue;
+        }
+
+      if (g_strcmp0 (arg, "--transient") == 0 && i + 1 < argc)
+        {
+          transient_for = (Window) strtoul (argv[i + 1], NULL, 0);
+          i++;
           continue;
         }
 
@@ -97,6 +116,18 @@ main (gint argc, gchar *argv[])
     }
 
   (void) csd;
+
+  /* Realize without mapping: the X window exists, and the transient hint
+   * can be set on it before it appears on screen. */
+  if (transient_for != None)
+    {
+      Display *xdisplay = gdk_x11_get_default_xdisplay ();
+
+      gtk_widget_realize (window);
+      XSetTransientForHint (xdisplay,
+                            gdk_x11_window_get_xid (gtk_widget_get_window (window)),
+                            transient_for);
+    }
 
   label = gtk_label_new (title);
   gtk_container_add (GTK_CONTAINER (window), label);
