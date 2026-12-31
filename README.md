@@ -66,7 +66,10 @@ Then: right-click the panel → **Add New Items…** → **TileFlip**.
 
 ## Limitations
 
-- Single-monitor setups only.
+- Multi-monitor: tiling spans the whole workarea — the union of the
+  monitors on a multi-head X session. Equal splits align with the
+  monitor seam; odd column counts place one window across two physical
+  screens. Per-monitor tiling is not implemented.
 - Z-order is not preserved across tile/restore; keyboard focus is.
 - X11 only — by design, matching the Xfwm4 target.
 

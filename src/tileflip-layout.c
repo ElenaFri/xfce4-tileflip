@@ -92,8 +92,11 @@ choose_grid (const TileflipRect *area,
         continue;
 
       gint waste = (gint) (rows * cols - n_windows);
-      gdouble cell_aspect = (gdouble) (area->width / cols)
-                            / (gdouble) (area->height / rows);
+      /* The aspect penalty ranks candidate grids: it must compare the
+       * EXACT cell shapes, not integer-truncated ones, or a grid can win
+       * on rounding artefacts rather than geometry. */
+      gdouble cell_aspect = ((gdouble) area->width / cols)
+                            / ((gdouble) area->height / rows);
       gdouble aspect_penalty = ABS (log (cell_aspect / area_aspect));
       gboolean better = FALSE;
 

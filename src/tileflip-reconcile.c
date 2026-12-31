@@ -89,9 +89,11 @@ vertical_line_slack (const TileflipRect *rects,
       if (i == moved)
         continue;
 
-      if (delta > 0 && near (rects[i].x, line_x, gap))
-        slack = rects[i].width - min_width;
-      else if (delta < 0 && near (rects[i].x + rects[i].width, line_x, gap))
+      /* Same slack whichever edge is dragged: what the window can give up
+       * is its size minus its minimum, the conditions only pick WHICH of
+       * its edges the dragged line must touch. */
+      if ((delta > 0 && near (rects[i].x, line_x, gap))
+          || (delta < 0 && near (rects[i].x + rects[i].width, line_x, gap)))
         slack = rects[i].width - min_width;
 
       if (slack >= 0)
@@ -121,9 +123,8 @@ horizontal_line_slack (const TileflipRect *rects,
       if (i == moved)
         continue;
 
-      if (delta > 0 && near (rects[i].y, line_y, gap))
-        slack = rects[i].height - min_height;
-      else if (delta < 0 && near (rects[i].y + rects[i].height, line_y, gap))
+      if ((delta > 0 && near (rects[i].y, line_y, gap))
+          || (delta < 0 && near (rects[i].y + rects[i].height, line_y, gap)))
         slack = rects[i].height - min_height;
 
       if (slack >= 0)

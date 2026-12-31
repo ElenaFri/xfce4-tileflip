@@ -202,6 +202,17 @@ tileflip_realapps_demo = executable(
   install: false,
 )
 
+# Verification driver for the workspace & desktop lifecycle: pinned
+# (sticky) windows keep their tile, the desktop count can change while
+# tiling, a second workspace tiles independently, and migrated windows
+# still restore exactly.
+tileflip_wslife_demo = executable(
+  'tileflip-wslife-demo',
+  'tileflip-wslife-demo.c',
+  dependencies: [tileflip_engine_dep, gtk_dep],
+  install: false,
+)
+
 # One-shot diagnostic: walk the X window tree / XTest-click a window.
 tileflip_xclick = executable(
   'tileflip-xclick',

@@ -86,6 +86,48 @@ jobs:
           path: build/coverage-html/
           retention-days: 7
 
+  # Static analysis: a full build with GCC's -fanalyzer (flow-sensitive
+  # warnings: double free, use-after-free, null dereferences, leaks the
+  # compiler can prove). Catches a different class of issues than ASan,
+  # which only sees what the tests actually execute.
+  analyze:
+    name: Static analysis (gcc -fanalyzer)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out the sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            meson \
+            ninja-build \
+            libglib2.0-dev \
+            libgtk-3-dev \
+            libxfce4util-dev \
+            libxfce4panel-2.0-dev \
+            libxfconf-0-dev \
+            libwnck-3-dev \
+            libx11-dev
+
+      - name: Configure (with the static analyzer)
+        run: meson setup build -Dc_args=-fanalyzer
+
+      - name: Build — analyzer warnings fail the job
+        run: |
+          meson compile -C build 2>&1 | tee build.log
+          ! grep -E "warning:|error:" build.log || {
+            echo "The static analyzer (or the compiler) reported findings" >&2
+            exit 1
+          }
+
+      - name: Run unit tests
+        run: meson test -C build --print-errorlogs
+
   # Memory audit: AddressSanitizer + LeakSanitizer on the unit tests, then
   # on the E2E verification drivers against a live Xvfb + Xfwm4 bench.
   # The LSAN suppressions ignore one-off caches owned by the libraries
@@ -142,15 +184,143 @@ jobs:
             export LSAN_OPTIONS=suppressions=tools/lsan-suppressions.txt
             for demo in tile-demo csd-demo gapresize-demo gap-demo \
                         maxsplit-demo maximized-demo memory-demo fill-demo \
-                        edge-demo; do
+                        edge-demo wslife-demo; do
               echo "=== $demo"
               timeout 180 "./build/tools/tileflip-$demo" || exit 1
             done
           '
 
-      - name: Run the dialog probe under ASan/LSan
+      - name: Run the dialog probe under ASan/LSan, across themes and HiDPI
         run: |
           export ASAN_OPTIONS=detect_leaks=1
           export LSAN_OPTIONS=suppressions=tools/lsan-suppressions.txt
-          xvfb-run -a -s "-screen 0 1280x800x24" \
-            ./build/tools/tileflip-dialog-probe
+          for env in "GTK_THEME=Adwaita" \
+                     "GTK_THEME=Adwaita-dark" \
+                     "GTK_THEME=HighContrast" \
+                     "GDK_SCALE=2 GTK_THEME=Adwaita"; do
+            echo "=== dialog probe: $env"
+            env $env xvfb-run -a -s "-screen 0 1280x800x24" \
+              ./build/tools/tileflip-dialog-probe
+          done
+
+  # Dual-monitor equivalent: the engine is monitor-blind by design (it
+  # tiles the EWMH workarea, which on a multi-head X session is the union
+  # of the monitors), so a 3840x1200 bench exercises exactly what a
+  # 2x1920x1200 setup feeds it: a doubled workarea. Every contract —
+  # fill the workarea, exact restore, spacing, focus — must hold there too.
+  wide-bench:
+    name: E2E on a dual-width workarea (multi-monitor)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out the sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            meson \
+            ninja-build \
+            libglib2.0-dev \
+            libgtk-3-dev \
+            libxfce4util-dev \
+            libxfce4panel-2.0-dev \
+            libxfconf-0-dev \
+            libwnck-3-dev \
+            libx11-dev \
+            xvfb \
+            xfwm4 \
+            wmctrl
+
+      - name: Configure and build
+        run: |
+          meson setup build
+          meson compile -C build
+
+      - name: Run the E2E drivers on the dual-width bench
+        run: |
+          xvfb-run -a -s "-screen 0 3840x1200x24" sh -c '
+            xfwm4 --display "$DISPLAY" &
+            sleep 3
+            for demo in tile-demo csd-demo gapresize-demo gap-demo \
+                        maxsplit-demo maximized-demo memory-demo fill-demo \
+                        edge-demo wslife-demo; do
+              echo "=== $demo"
+              timeout 180 "./build/tools/tileflip-$demo" || exit 1
+            done
+          '
+
+  # Cross-distribution: the E2E bench (Xvfb + Xfwm4) on Debian stable and
+  # openSUSE Tumbleweed — different compiler, GTK and XFCE versions than
+  # the ubuntu-24.04 runner, catching distribution-specific assumptions.
+  # (The maintainer's desktop is openSUSE, so local development already
+  # covers it continuously; this job keeps the guarantee for other
+  # contributors.)
+  distro-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 12 (bookworm)
+            image: "debian:bookworm"
+            install: |
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential pkg-config meson ninja-build \
+                libglib2.0-dev libgtk-3-dev libxfce4util-dev \
+                libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev \
+                libx11-dev xvfb xfwm4 wmctrl
+          - name: openSUSE Tumbleweed
+            image: "opensuse/tumbleweed:latest"
+            install: |
+              zypper --gpg-auto-import-keys refresh
+              zypper --no-recommends install -y \
+                gcc pkgconf-pkg-config meson ninja \
+                glib2-devel gtk3-devel libxfce4util-devel xfce4-panel-devel \
+                libxfconf-devel libwnck-devel libX11-devel \
+                xorg-x11-server-Xvfb xfwm4 wmctrl
+
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+
+    steps:
+      - name: Install git
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            apt-get install -y --no-install-recommends git
+          else
+            zypper --gpg-auto-import-keys refresh
+            zypper --no-recommends install -y git
+          fi
+
+      - name: Check out the sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install build dependencies
+        run: ${{ matrix.install }}
+
+      - name: Configure and build
+        run: |
+          meson setup build
+          meson compile -C build
+
+      - name: Run unit tests
+        run: meson test -C build --print-errorlogs
+
+      - name: Run the E2E drivers on the bench
+        run: |
+          Xvfb :99 -screen 0 1920x1200x24 -nolisten tcp &
+          export DISPLAY=:99
+          xfwm4 --display :99 &
+          sleep 3
+          for demo in tile-demo csd-demo gapresize-demo gap-demo \
+                      maxsplit-demo maximized-demo memory-demo fill-demo \
+                      edge-demo wslife-demo; do
+            echo "=== $demo"
+            timeout 180 "./build/tools/tileflip-$demo" || exit 1
+          done

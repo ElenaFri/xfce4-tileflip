@@ -59,16 +59,21 @@ main (int argc, char **argv)
 
   gtk_init (&argc, &argv);
 
-  /* wnck discovers the screen asynchronously: force a first synchronous
-   * snapshot, or wnck_window_get() returns NULL in a fresh process. */
-  wnck_screen_force_update (wnck_screen_get_default ());
+  {
+    WnckHandle *handle = wnck_handle_new (WNCK_CLIENT_TYPE_PAGER);
 
-  xid = (gulong) strtoul (argv[1], NULL, 0);
-  delta = atoi (argv[2]);
-  if (argc > 3)
-    steps = MAX (1, atoi (argv[3]));
+    /* wnck discovers the screen asynchronously: force a first synchronous
+     * snapshot, or the lookup returns NULL in a fresh process. */
+    wnck_screen_force_update (wnck_handle_get_default_screen (handle));
 
-  w = wnck_window_get (xid);
+    xid = (gulong) strtoul (argv[1], NULL, 0);
+    delta = atoi (argv[2]);
+    if (argc > 3)
+      steps = MAX (1, atoi (argv[3]));
+
+    w = wnck_handle_get_window (handle, xid);
+  }
+
   if (w == NULL)
     {
       fprintf (stderr, "no such window 0x%lx\n", xid);

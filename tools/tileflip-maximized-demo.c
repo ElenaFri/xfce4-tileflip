@@ -136,7 +136,7 @@ main (gint argc, gchar *argv[])
   TileflipConfig     *config;
   GError             *error = NULL;
   gulong              a, b, c;
-  TileflipRect        rect_a, rect_b, rect_c;
+  TileflipRect        rect_a, rect_b;
   TileflipRect        workarea;
 
   (void) argc;
@@ -168,7 +168,6 @@ main (gint argc, gchar *argv[])
   /* The exact original states, for the final restore check. */
   rect_a = geometry_of (list, a);
   rect_b = geometry_of (list, b);
-  rect_c = geometry_of (list, c);
   workarea.x = workarea.y = workarea.width = workarea.height = 0;
 
   printf ("--- maximized policies scenario ---\n");

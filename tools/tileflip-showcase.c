@@ -71,7 +71,6 @@ main (gint argc, gchar *argv[])
   TileflipConfig     *config;
   GError             *error = NULL;
   gulong              ids[3];
-  guint               i;
 
   (void) argc; (void) argv;
 
