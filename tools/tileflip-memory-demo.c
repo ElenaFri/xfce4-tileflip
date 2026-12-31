@@ -248,6 +248,18 @@ main (gint argc, gchar *argv[])
       fail ("FAIL: final restore lost the originals");
   }
 
+  /* Close the probes: the bench must be clean for the next driver. */
+  {
+    WnckWindow *wa = tileflip_window_list_find_wnck (list, a);
+    WnckWindow *wb = tileflip_window_list_find_wnck (list, b);
+    WnckWindow *wc = tileflip_window_list_find_wnck (list, c);
+
+    if (wa != NULL) wnck_window_close (wa, 0);
+    if (wb != NULL) wnck_window_close (wb, 0);
+    if (wc != NULL) wnck_window_close (wc, 0);
+  }
+  pump (500);
+
   tileflip_tiler_free (tiler);
   tileflip_window_list_free (list);
 

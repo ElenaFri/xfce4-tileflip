@@ -25,6 +25,9 @@
 #define WNCK_I_KNOW_THIS_IS_UNSTABLE
 #include <libwnck/libwnck.h>
 
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+
 #include <glib.h>
 
 #include "tileflip-config.h"
@@ -235,6 +238,47 @@ main (gint argc, gchar *argv[])
 
   pump (500);
 
+  /* This driver tiles everything it finds on the current workspace and
+   * asserts on the result: a window left behind by a previous driver (or
+   * a live desktop) makes every check meaningless — and would tile a real
+   * user's windows. Refuse to run unless the bench is clean.
+   *
+   * The raw _NET_CLIENT_LIST is read directly rather than trusted from the
+   * discovery list: with a single leftover window a young Xfwm4 has not
+   * published _NET_CLIENT_LIST_STACKING yet, libwnck refuses to update
+   * until both lists agree, and the snapshot silently reads empty. */
+  {
+    Display    *xdisplay = XOpenDisplay (NULL);
+    Atom        client_list_atom = XInternAtom (xdisplay, "_NET_CLIENT_LIST", False);
+    Atom        type = None;
+    int         format = 0;
+    unsigned long n_items = 0, bytes_left = 0;
+    unsigned char *data = NULL;
+
+    XGetWindowProperty (xdisplay, DefaultRootWindow (xdisplay),
+                        client_list_atom, 0, G_MAXLONG, False, XA_WINDOW,
+                        &type, &format, &n_items, &bytes_left, &data);
+
+    if (n_items > 0)
+      {
+        Window *clients = (Window *) data;
+        unsigned long i;
+
+        fprintf (stderr, "the bench is not empty (%lu client window(s)) — "
+                 "a previous driver leaked windows:\n", n_items);
+        for (i = 0; i < n_items; i++)
+          fprintf (stderr, "  0x%lx\n", (unsigned long) clients[i]);
+        dump_state (list);
+      }
+
+    if (data != NULL)
+      XFree (data);
+    XCloseDisplay (xdisplay);
+
+    if (n_items > 0)
+      return EXIT_FAILURE;
+  }
+
   /* One free window, one that can never exceed 400x300. */
   spawn_probe ("tffill-free", NULL);
   pump (1500);
@@ -312,7 +356,7 @@ main (gint argc, gchar *argv[])
       pass ("the free window fills the whole workarea height");
 
     /* 4. Sanity: the total covered area is the workarea. */
-    if (abs (covered_area (&a, &t) - (glong) workarea.width * workarea.height)
+    if (labs (covered_area (&a, &t) - (glong) workarea.width * workarea.height)
         > (glong) workarea.width * 50)
       {
         fail ("FAIL: the windows cover %ld px², the workarea is %ld px²",

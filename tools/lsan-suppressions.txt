@@ -3,9 +3,17 @@
 #
 #  - fontconfig builds one-time caches on first GTK window
 #    (fonts, configs) that it never frees — library behaviour, not ours;
-#  - GLib keeps a one-off closure allocation alive past our exit path.
+#  - GLib keeps a one-off closure allocation alive past our exit path;
+#  - GDBus decodes incoming session-bus messages on its worker thread
+#    (GtkSettings/xsettings, dconf, a11y — reached as soon as GDK opens a
+#    display). Any message still in flight when the process exits is held
+#    by that thread and reported as a (library-owned) leak. It only shows
+#    up where a session bus exists with active services, e.g. the Ubuntu
+#    CI runner, and never on a bare bench. Every such leak's allocation
+#    stack passes through g_dbus_message_new_from_blob.
 #
 # Our own allocations must never appear here: a TileFlip leak fails the
 # sanitize job.
 leak:libfontconfig
 leak:g_closure_invoke
+leak:g_dbus_message_new_from_blob

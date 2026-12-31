@@ -151,7 +151,7 @@ tileflip_maxsplit_demo = executable(
 tileflip_fill_demo = executable(
   'tileflip-fill-demo',
   'tileflip-fill-demo.c',
-  dependencies: tileflip_engine_dep,
+  dependencies: [tileflip_engine_dep, x11_dep],
   install: false,
 )
 
