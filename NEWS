@@ -32,6 +32,7 @@ Quality
   single-window, dual-monitor-equivalent (double-width workarea), HiDPI
   and theme matrix runs.
 - CI on every push: coverage, static analysis, memory audit, and the
-  full E2E bench in Debian 12 and openSUSE Tumbleweed containers.
+  full E2E bench in Debian 12, openSUSE Tumbleweed and Alpine (musl)
+  containers.
 
 License: GPL-2.0-or-later.

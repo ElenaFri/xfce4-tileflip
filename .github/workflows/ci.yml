@@ -158,7 +158,7 @@ jobs:
             libx11-dev \
             xvfb \
             xfwm4 \
-            wmctrl
+            xdotool
 
       - name: Configure (with AddressSanitizer)
         run: meson setup build -Db_sanitize=address
@@ -233,7 +233,7 @@ jobs:
             libx11-dev \
             xvfb \
             xfwm4 \
-            wmctrl
+            xdotool
 
       - name: Configure and build
         run: |
@@ -278,7 +278,7 @@ jobs:
                 build-essential pkg-config meson ninja-build dbus \
                 libglib2.0-dev libgtk-3-dev libxfce4util-dev \
                 libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev \
-                libx11-dev xvfb xfwm4 wmctrl
+                libx11-dev xvfb xfwm4 xdotool
           - name: openSUSE Tumbleweed
             image: "opensuse/tumbleweed:latest"
             install: |
@@ -287,7 +287,14 @@ jobs:
                 gcc pkgconf-pkg-config meson ninja dbus-1-daemon dbus-1-tools \
                 glib2-devel gtk3-devel libxfce4util-devel xfce4-panel-devel \
                 libxfconf-devel libwnck-devel libX11-devel \
-                xorg-x11-server-Xvfb xfwm4 wmctrl
+                xorg-x11-server-Xvfb xfwm4 xdotool
+          - name: Alpine (musl)
+            image: "alpine:latest"
+            install: |
+              apk add --no-cache \
+                build-base meson ninja pkgconf dbus \
+                glib-dev gtk+3.0-dev libxfce4util-dev xfce4-panel-dev \
+                xfconf-dev libwnck3-dev libx11-dev xvfb xfwm4 xdotool
 
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -301,6 +308,8 @@ jobs:
             # ca-certificates is NOT a hard dependency of Debian's git:
             # without it the checkout fails TLS verification (CAfile: none).
             apt-get install -y --no-install-recommends git ca-certificates
+          elif command -v apk >/dev/null; then
+            apk add --no-cache git ca-certificates
           else
             zypper --gpg-auto-import-keys refresh
             zypper install --no-recommends -y git
@@ -325,6 +334,13 @@ jobs:
           dbus-run-session -- sh -c '
             Xvfb :99 -screen 0 1920x1200x24 -nolisten tcp &
             export DISPLAY=:99
+            # Xvfb needs a moment before accepting connections: starting
+            # the window manager too early makes it die with "cannot open
+            # display", and every driver then reports "no active workspace".
+            for i in $(seq 1 50); do
+              xdotool getdisplaywidth >/dev/null 2>&1 && break
+              sleep 0.2
+            done
             xfwm4 --display :99 &
             sleep 3
             for demo in tile-demo csd-demo gapresize-demo gap-demo \

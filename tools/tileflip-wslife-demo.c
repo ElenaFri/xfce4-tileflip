@@ -216,12 +216,13 @@ switch_workspace (TileflipWindowList *list,
   pump (SETTLE_MS);
 }
 
-/* Sets the number of virtual desktops through the EWMH root message,
- * the way a pager does. */
+/* Sets the number of virtual desktops through the EWMH root message.
+ * xdotool ships it on every distribution in the CI matrix — wmctrl,
+ * the historical alternative, is absent from Alpine. */
 static void
 set_n_desktops (gint n)
 {
-  gchar *cmd = g_strdup_printf ("wmctrl -n %d", n);
+  gchar *cmd = g_strdup_printf ("xdotool set_num_desktops %d", n);
 
   g_spawn_command_line_async (cmd, NULL);
   g_free (cmd);
