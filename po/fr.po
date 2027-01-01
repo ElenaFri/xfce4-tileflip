@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: xfce4-tileflip 0.1.0\n"
+"Project-Id-Version: xfce4-tileflip 1.0.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-30 22:10+0100\n"
 "PO-Revision-Date: 2026-12-30 16:10+0100\n"

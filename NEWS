@@ -1,0 +1,37 @@
+TileFlip 1.0.0 (2026-01-01)
+===========================
+
+First stable release. An XFCE panel plugin (native C, GTK 3, X11/Xfwm4):
+a single toggle button that tiles the windows of the current workspace —
+and puts every window back exactly where it was.
+
+Features
+--------
+- Arrangements: equal split, master + stack, adaptive grid; horizontal or
+  vertical direction chosen per workspace; spacing and outer margin.
+- Fills the EWMH workarea, panels excluded; every window's minimum size
+  respected; the invisible CSD border of GTK/Chromium applications
+  compensated so the visible content really fills its slot.
+- Exact restore: original geometries, maximized states and the keyboard
+  focus come back exactly, however often you toggle.
+- Interactive: drag a boundary and the whole layout follows, drop a
+  window onto another to swap them; manual adjustments are remembered
+  per workspace.
+- Event-driven lifecycle: windows opened, closed, minimized, fullscreen
+  or moved between workspaces are handled live, without polling.
+- Native GTK 3 preferences dialog (xfconf-backed), translated in
+  English, French, Spanish, German and Russian; global toggle shortcut.
+
+Quality
+-------
+- Pure core (model, layouts, reconciliation) at 100% line and branch
+  coverage, GLib-only C.
+- Zero-warning build under gcc -fanalyzer; clang-tidy triaged; ASan/LSan
+  and valgrind clean; library-owned leaks suppressed explicitly.
+- Ten E2E drivers verified on an isolated Xvfb + Xfwm4 bench, including
+  single-window, dual-monitor-equivalent (double-width workarea), HiDPI
+  and theme matrix runs.
+- CI on every push: coverage, static analysis, memory audit, and the
+  full E2E bench in Debian 12 and openSUSE Tumbleweed containers.
+
+License: GPL-2.0-or-later.
